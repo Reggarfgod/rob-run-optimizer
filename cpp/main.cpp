@@ -16,6 +16,12 @@
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_ROUND
+#define DWMWCP_ROUND 2
+#endif
 
 namespace {
 
@@ -27,6 +33,9 @@ const wchar_t* kGithubUrl = L"https://github.com/Reggarf/rob-run-optimizer";
 
 enum WidgetId : int {
     W_NONE = 0,
+    W_WIN_MIN,
+    W_WIN_MAX,
+    W_WIN_CLOSE,
     W_HEADER_RES,
     W_HEADER_THEME,
     W_CARD_POTATO,
@@ -62,6 +71,7 @@ enum MenuCmdId : int {
 
 constexpr int IDC_EDIT_RES = 301;
 constexpr int IDC_EDIT_LOG = 302;
+constexpr float kTitleBarH = 36.0f;
 
 struct RectFBox {
     int id = W_NONE;
@@ -82,38 +92,41 @@ struct Theme {
     COLORREF input_bg;
     COLORREF status_ok;
     COLORREF status_warn;
+    COLORREF close_hover;
 };
 
 constexpr Theme kDarkTheme{
     RGB(10, 10, 12),     // bg
     RGB(18, 18, 21),     // card
-    RGB(24, 24, 29),     // card_alt
+    RGB(26, 26, 32),     // card_alt
     RGB(38, 38, 45),     // border
     RGB(234, 236, 239),  // border_active
     RGB(30, 30, 36),     // divider
     RGB(242, 243, 247),  // text
-    RGB(122, 125, 136),  // text_muted
+    RGB(130, 134, 146),  // text_muted
     RGB(212, 214, 220),  // cta_bg
     RGB(17, 17, 20),     // cta_fg
     RGB(14, 14, 17),     // input_bg
     RGB(74, 222, 128),   // status_ok
-    RGB(250, 204, 21)    // status_warn
+    RGB(250, 204, 21),   // status_warn
+    RGB(220, 38, 38)     // close_hover
 };
 
 constexpr Theme kLightTheme{
     RGB(243, 244, 246),  // bg
     RGB(255, 255, 255),  // card
-    RGB(246, 247, 249),  // card_alt
-    RGB(218, 221, 228),  // border
+    RGB(238, 240, 244),  // card_alt
+    RGB(216, 220, 228),  // border
     RGB(24, 24, 27),     // border_active
-    RGB(228, 230, 235),  // divider
+    RGB(226, 229, 235),  // divider
     RGB(17, 17, 20),     // text
-    RGB(107, 114, 128),  // text_muted
+    RGB(100, 108, 122),  // text_muted
     RGB(24, 24, 27),     // cta_bg
     RGB(255, 255, 255),  // cta_fg
     RGB(250, 250, 252),  // input_bg
     RGB(22, 163, 74),    // status_ok
-    RGB(217, 119, 6)     // status_warn
+    RGB(217, 119, 6),    // status_warn
+    RGB(220, 38, 38)     // close_hover
 };
 
 inline Gdiplus::Color gp(COLORREF c, BYTE a = 255) {
@@ -158,6 +171,7 @@ struct AppState {
     fs::path backup_root;
     bool dark_mode = true;
     bool busy = false;
+    bool tracking_mouse = false;
     bool rob_running = false;
     bool steam_running = false;
 
@@ -169,6 +183,7 @@ struct AppState {
     int vram_override_mb = 0; // 0 = Auto (DXGI)
 
     std::vector<RectFBox> hit_boxes;
+    Gdiplus::RectF header_card_rect{};
     Gdiplus::RectF res_input_box{};
     Gdiplus::RectF log_box_rect{};
 } st;
@@ -185,6 +200,14 @@ void refresh_brushes() {
     if (st.hwnd) {
         BOOL dark = st.dark_mode ? TRUE : FALSE;
         DwmSetWindowAttribute(st.hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    }
+    if (st.edit_log) {
+        static HMODULE hUx = LoadLibraryW(L"uxtheme.dll");
+        if (hUx) {
+            using FnTheme = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
+            static auto fn = reinterpret_cast<FnTheme>(reinterpret_cast<void*>(GetProcAddress(hUx, "SetWindowTheme")));
+            if (fn) fn(st.edit_log, st.dark_mode ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        }
     }
 }
 
@@ -281,13 +304,29 @@ void compute_layout(int cw, int ch) {
     float pad = 14.0f;
     float w = static_cast<float>(cw) - pad * 2.0f;
 
-    // Header
+    // Custom Window Caption Controls (top-right inside kTitleBarH strip)
+    float cap_w = 34.0f;
+    float cap_h = 24.0f;
+    float cap_y = 7.0f;
+    float cap_gap = 4.0f;
+    float close_x = static_cast<float>(cw) - pad - cap_w;
+    float max_x = close_x - cap_gap - cap_w;
+    float min_x = max_x - cap_gap - cap_w;
+    st.hit_boxes.push_back({W_WIN_MIN, Gdiplus::RectF(min_x, cap_y, cap_w, cap_h)});
+    st.hit_boxes.push_back({W_WIN_MAX, Gdiplus::RectF(max_x, cap_y, cap_w, cap_h)});
+    st.hit_boxes.push_back({W_WIN_CLOSE, Gdiplus::RectF(close_x, cap_y, cap_w, cap_h)});
+
+    // Header Card
+    float hdr_y = kTitleBarH + 4.0f;
     float hdr_h = 52.0f;
-    st.hit_boxes.push_back({W_HEADER_THEME, Gdiplus::RectF(pad + w - 66.0f, pad + 11.0f, 54.0f, 30.0f)});
-    st.hit_boxes.push_back({W_HEADER_RES, Gdiplus::RectF(pad + w - 156.0f, pad + 11.0f, 82.0f, 30.0f)});
+    st.header_card_rect = Gdiplus::RectF(pad, hdr_y, w, hdr_h);
+    float theme_w = 56.0f;
+    float res_w = 116.0f;
+    st.hit_boxes.push_back({W_HEADER_THEME, Gdiplus::RectF(pad + w - theme_w - 12.0f, hdr_y + 11.0f, theme_w, 30.0f)});
+    st.hit_boxes.push_back({W_HEADER_RES, Gdiplus::RectF(pad + w - theme_w - res_w - 20.0f, hdr_y + 11.0f, res_w, 30.0f)});
 
     // Section 1: 2x2 profile cards
-    float sec1_y = pad + hdr_h + 16.0f;
+    float sec1_y = hdr_y + hdr_h + 16.0f;
     float card_y0 = sec1_y + 22.0f;
     float gap = 10.0f;
     float card_w = (w - gap) / 2.0f;
@@ -300,7 +339,7 @@ void compute_layout(int cw, int ch) {
     // Section 2: Custom resolution + Apply
     float sec2_y = card_y0 + (card_h * 2.0f + gap) + 18.0f;
     float input_y = sec2_y + 22.0f;
-    float apply_w = 78.0f;
+    float apply_w = 82.0f;
     float input_w = w - apply_w - 8.0f;
     float input_h = 38.0f;
     st.res_input_box = Gdiplus::RectF(pad, input_y, input_w, input_h);
@@ -315,15 +354,16 @@ void compute_layout(int cw, int ch) {
     float inner_x = pad + 14.0f;
     float inner_w = w - 28.0f;
     float btn_row_y = sys_y + 38.0f;
-    float ref_w = 82.0f;
+    float ref_w = 88.0f;
     st.hit_boxes.push_back({W_BTN_REFRESH, Gdiplus::RectF(inner_x, btn_row_y, ref_w, 36.0f)});
     st.hit_boxes.push_back({W_BTN_CLOSE_APPS, Gdiplus::RectF(inner_x + ref_w + 10.0f, btn_row_y, inner_w - ref_w - 10.0f, 36.0f)});
 
-    float drop_w = inner_w - 94.0f;
-    float drop1_y = btn_row_y + 48.0f;
+    float label_w = 104.0f;
+    float drop_w = inner_w - label_w;
+    float drop1_y = btn_row_y + 46.0f;
     float drop2_y = drop1_y + 40.0f;
-    st.hit_boxes.push_back({W_DROP_FULLSCREEN, Gdiplus::RectF(inner_x + 94.0f, drop1_y, drop_w, 32.0f)});
-    st.hit_boxes.push_back({W_DROP_VRAM, Gdiplus::RectF(inner_x + 94.0f, drop2_y, drop_w, 32.0f)});
+    st.hit_boxes.push_back({W_DROP_FULLSCREEN, Gdiplus::RectF(inner_x + label_w, drop1_y, drop_w, 32.0f)});
+    st.hit_boxes.push_back({W_DROP_VRAM, Gdiplus::RectF(inner_x + label_w, drop2_y, drop_w, 32.0f)});
 
     float log_y = drop2_y + 42.0f;
     float log_h = std::max(54.0f, (sys_y + sys_h - 12.0f) - log_y);
@@ -368,6 +408,32 @@ void draw_emblem(Gdiplus::Graphics& g, float x, float y, Gdiplus::Color col) {
     g.FillPolygon(&br, center, 4);
 }
 
+void draw_caption_icon(Gdiplus::Graphics& g, int id, const Gdiplus::RectF& r, Gdiplus::Color col, bool maximized) {
+    Gdiplus::Pen pen(col, 1.35f);
+    pen.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound, Gdiplus::DashCapRound);
+    float cx = r.X + r.Width / 2.0f;
+    float cy = r.Y + r.Height / 2.0f;
+    if (id == W_WIN_MIN) {
+        g.DrawLine(&pen, cx - 4.5f, cy, cx + 4.5f, cy);
+    } else if (id == W_WIN_MAX) {
+        if (maximized) {
+            g.DrawRectangle(&pen, cx - 2.5f, cy - 4.5f, 7.0f, 7.0f);
+            g.DrawRectangle(&pen, cx - 4.5f, cy - 2.5f, 7.0f, 7.0f);
+        } else {
+            g.DrawRectangle(&pen, cx - 4.2f, cy - 4.2f, 8.4f, 8.4f);
+        }
+    } else if (id == W_WIN_CLOSE) {
+        g.DrawLine(&pen, cx - 4.0f, cy - 4.0f, cx + 4.0f, cy + 4.0f);
+        g.DrawLine(&pen, cx + 4.0f, cy - 4.0f, cx - 4.0f, cy + 4.0f);
+    }
+}
+
+float measure_text_w(Gdiplus::Graphics& g, const wchar_t* txt, const Gdiplus::Font& f, const Gdiplus::StringFormat& sf) {
+    Gdiplus::RectF out;
+    g.MeasureString(txt, -1, &f, Gdiplus::PointF(0, 0), &sf, &out);
+    return out.Width;
+}
+
 void paint_ui(HDC hdc, int cw, int ch) {
     Gdiplus::Bitmap back(cw, ch);
     Gdiplus::Graphics g(&back);
@@ -378,6 +444,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     g.Clear(gp(t.bg));
 
     Gdiplus::FontFamily ff(L"Segoe UI");
+    Gdiplus::Font f_title(&ff, 11.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font f_brand(&ff, 14.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font f_pill(&ff, 10.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font f_sec(&ff, 10.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
@@ -388,15 +455,24 @@ void paint_ui(HDC hdc, int cw, int ch) {
 
     Gdiplus::SolidBrush br_text(gp(t.text));
     Gdiplus::SolidBrush br_muted(gp(t.text_muted));
+
     Gdiplus::StringFormat sf_left;
     sf_left.SetAlignment(Gdiplus::StringAlignmentNear);
     sf_left.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    sf_left.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    sf_left.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+
     Gdiplus::StringFormat sf_center;
     sf_center.SetAlignment(Gdiplus::StringAlignmentCenter);
     sf_center.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    sf_center.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    sf_center.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+
     Gdiplus::StringFormat sf_right;
     sf_right.SetAlignment(Gdiplus::StringAlignmentFar);
     sf_right.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    sf_right.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    sf_right.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
 
     float pad = 14.0f;
     float w = static_cast<float>(cw) - pad * 2.0f;
@@ -408,14 +484,30 @@ void paint_ui(HDC hdc, int cw, int ch) {
         return Gdiplus::RectF();
     };
 
+    // 0. Custom Title Bar Strip
+    g.DrawString(L"ROB RUN Optimizer", -1, &f_title, Gdiplus::RectF(pad + 2.0f, 6.0f, w - 130.0f, 26.0f), &sf_left, &br_muted);
+    bool is_max = (IsZoomed(st.hwnd) != FALSE);
+    for (int id : {W_WIN_MIN, W_WIN_MAX, W_WIN_CLOSE}) {
+        Gdiplus::RectF br = find_box(id);
+        bool hov = (st.hover_id == id);
+        if (hov) {
+            Gdiplus::Color fill = (id == W_WIN_CLOSE) ? gp(t.close_hover) : gp(t.card_alt);
+            fill_round_rect(g, br, 6.0f, fill);
+        }
+        Gdiplus::Color icon_col = (hov && id == W_WIN_CLOSE) ? Gdiplus::Color(255, 255, 255, 255) : gp(hov ? t.text : t.text_muted);
+        draw_caption_icon(g, id, br, icon_col, is_max);
+    }
+
     // 1. Header Card
-    Gdiplus::RectF hdr_r(pad, pad, w, 52.0f);
+    Gdiplus::RectF hdr_r = st.header_card_rect;
     fill_round_rect(g, hdr_r, 12.0f, gp(t.card));
     stroke_round_rect(g, hdr_r, 12.0f, gp(t.border));
-    draw_emblem(g, pad + 14.0f, pad + 18.0f, gp(t.text));
-    g.DrawString(L"RobOpt", -1, &f_brand, Gdiplus::RectF(pad + 34.0f, pad, 80.0f, 52.0f), &sf_left, &br_text);
+    draw_emblem(g, pad + 14.0f, hdr_r.Y + 18.0f, gp(t.text));
+    float brand_x = pad + 34.0f;
+    float brand_w = measure_text_w(g, L"RobOpt", f_brand, sf_left);
+    g.DrawString(L"RobOpt", -1, &f_brand, Gdiplus::RectF(brand_x, hdr_r.Y, brand_w + 6.0f, hdr_r.Height), &sf_left, &br_text);
 
-    Gdiplus::RectF ver_r(pad + 100.0f, pad + 16.0f, 48.0f, 20.0f);
+    Gdiplus::RectF ver_r(brand_x + brand_w + 10.0f, hdr_r.Y + 16.0f, 48.0f, 20.0f);
     fill_round_rect(g, ver_r, 9.0f, gp(t.card_alt));
     stroke_round_rect(g, ver_r, 9.0f, gp(t.border));
     g.DrawString(kAppVersion, -1, &f_pill, ver_r, &sf_center, &br_muted);
@@ -425,7 +517,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     fill_round_rect(g, hres_r, 8.0f, gp(st.hover_id == W_HEADER_RES ? t.card_alt : t.input_bg));
     stroke_round_rect(g, hres_r, 8.0f, gp(st.hover_id == W_HEADER_RES ? t.text_muted : t.border));
     std::wstring hres_w = winu::utf8_to_wide(st.res_choice);
-    g.DrawString(hres_w.c_str(), -1, &f_ui, Gdiplus::RectF(hres_r.X + 10, hres_r.Y, hres_r.Width - 24, hres_r.Height), &sf_left, &br_text);
+    g.DrawString(hres_w.c_str(), -1, &f_ui, Gdiplus::RectF(hres_r.X + 10.0f, hres_r.Y, hres_r.Width - 26.0f, hres_r.Height), &sf_left, &br_text);
     draw_chevron(g, hres_r.X + hres_r.Width - 13.0f, hres_r.Y + hres_r.Height / 2.0f, gp(t.text_muted));
 
     // Header Theme button
@@ -434,12 +526,15 @@ void paint_ui(HDC hdc, int cw, int ch) {
     stroke_round_rect(g, hthm_r, 8.0f, gp(st.hover_id == W_HEADER_THEME ? t.text_muted : t.border));
     g.DrawString(st.dark_mode ? L"Light" : L"Dark", -1, &f_ui, hthm_r, &sf_center, &br_muted);
 
-    // Section 1 header + line
-    float sec1_y = pad + 52.0f + 16.0f;
-    g.DrawString(L"O P T I M I Z A T I O N   P R O F I L E S", -1, &f_sec, Gdiplus::RectF(pad, sec1_y, 260, 16), &sf_left, &br_muted);
+    // Section 1 header + dynamically measured line
+    float sec1_y = hdr_r.Y + hdr_r.Height + 16.0f;
+    const wchar_t* sec1_lbl = L"O P T I M I Z A T I O N   P R O F I L E S";
+    float sec1_w = measure_text_w(g, sec1_lbl, f_sec, sf_left);
+    g.DrawString(sec1_lbl, -1, &f_sec, Gdiplus::RectF(pad, sec1_y, sec1_w + 8.0f, 16.0f), &sf_left, &br_muted);
     {
         Gdiplus::Pen div_pen(gp(t.divider), 1.0f);
-        g.DrawLine(&div_pen, pad + 245.0f, sec1_y + 8.0f, pad + w, sec1_y + 8.0f);
+        float line_x = pad + sec1_w + 10.0f;
+        if (line_x < pad + w) g.DrawLine(&div_pen, line_x, sec1_y + 8.0f, pad + w, sec1_y + 8.0f);
     }
 
     struct CardDef { int id; const wchar_t* title; const wchar_t* sub; };
@@ -455,16 +550,19 @@ void paint_ui(HDC hdc, int cw, int ch) {
         bool hov = (st.hover_id == c.id);
         fill_round_rect(g, cr, 10.0f, gp(hov ? t.card_alt : t.card));
         stroke_round_rect(g, cr, 10.0f, gp(sel ? t.border_active : (hov ? t.text_muted : t.border)), sel ? 1.6f : 1.0f);
-        g.DrawString(c.title, -1, &f_card_t, Gdiplus::RectF(cr.X + 14, cr.Y + 11, cr.Width - 22, 22), &sf_left, &br_text);
-        g.DrawString(c.sub, -1, &f_card_s, Gdiplus::RectF(cr.X + 14, cr.Y + 34, cr.Width - 22, 16), &sf_left, &br_muted);
+        g.DrawString(c.title, -1, &f_card_t, Gdiplus::RectF(cr.X + 14.0f, cr.Y + 11.0f, cr.Width - 22.0f, 22.0f), &sf_left, &br_text);
+        g.DrawString(c.sub, -1, &f_card_s, Gdiplus::RectF(cr.X + 14.0f, cr.Y + 34.0f, cr.Width - 22.0f, 16.0f), &sf_left, &br_muted);
     }
 
-    // Section 2: Custom Resolution
+    // Section 2: Custom Resolution + dynamically measured line
     float sec2_y = st.res_input_box.Y - 22.0f;
-    g.DrawString(L"C U S T O M   R E S O L U T I O N", -1, &f_sec, Gdiplus::RectF(pad, sec2_y, 230, 16), &sf_left, &br_muted);
+    const wchar_t* sec2_lbl = L"C U S T O M   R E S O L U T I O N";
+    float sec2_w = measure_text_w(g, sec2_lbl, f_sec, sf_left);
+    g.DrawString(sec2_lbl, -1, &f_sec, Gdiplus::RectF(pad, sec2_y, sec2_w + 8.0f, 16.0f), &sf_left, &br_muted);
     {
         Gdiplus::Pen div_pen(gp(t.divider), 1.0f);
-        g.DrawLine(&div_pen, pad + 215.0f, sec2_y + 8.0f, pad + w, sec2_y + 8.0f);
+        float line_x = pad + sec2_w + 10.0f;
+        if (line_x < pad + w) g.DrawLine(&div_pen, line_x, sec2_y + 8.0f, pad + w, sec2_y + 8.0f);
     }
 
     fill_round_rect(g, st.res_input_box, 10.0f, gp(t.input_bg));
@@ -487,12 +585,21 @@ void paint_ui(HDC hdc, int cw, int ch) {
 
     float inner_x = pad + 14.0f;
     float inner_w = w - 28.0f;
-    g.DrawString(L"S Y S T E M   &   L A T E N C Y", -1, &f_sec, Gdiplus::RectF(inner_x, sys_y + 12, 200, 16), &sf_left, &br_muted);
+    const wchar_t* sec3_lbl = L"S Y S T E M   &   L A T E N C Y";
+    float sec3_w = measure_text_w(g, sec3_lbl, f_sec, sf_left);
+    g.DrawString(sec3_lbl, -1, &f_sec, Gdiplus::RectF(inner_x, sys_y + 12.0f, sec3_w + 8.0f, 16.0f), &sf_left, &br_muted);
 
     bool ready = (!st.rob_running && !st.steam_running);
     const wchar_t* st_txt = ready ? L"READY" : (st.rob_running ? L"GAME OPEN" : L"STEAM OPEN");
+    float st_w = measure_text_w(g, st_txt, f_sec, sf_right);
+    {
+        Gdiplus::Pen div_pen(gp(t.divider), 1.0f);
+        float lx1 = inner_x + sec3_w + 10.0f;
+        float lx2 = inner_x + inner_w - st_w - 10.0f;
+        if (lx2 > lx1 + 8.0f) g.DrawLine(&div_pen, lx1, sys_y + 20.0f, lx2, sys_y + 20.0f);
+    }
     Gdiplus::SolidBrush br_status(gp(ready ? t.status_ok : t.status_warn));
-    g.DrawString(st_txt, -1, &f_sec, Gdiplus::RectF(inner_x + inner_w - 110, sys_y + 12, 110, 16), &sf_right, &br_status);
+    g.DrawString(st_txt, -1, &f_sec, Gdiplus::RectF(inner_x + inner_w - st_w - 6.0f, sys_y + 12.0f, st_w + 6.0f, 16.0f), &sf_right, &br_status);
 
     // Refresh & Close Apps row
     Gdiplus::RectF ref_r = find_box(W_BTN_REFRESH);
@@ -509,21 +616,21 @@ void paint_ui(HDC hdc, int cw, int ch) {
     // Option dropdown rows
     Gdiplus::RectF d1 = find_box(W_DROP_FULLSCREEN);
     Gdiplus::RectF d2 = find_box(W_DROP_VRAM);
-    g.DrawString(L"Fullscreen", -1, &f_ui, Gdiplus::RectF(inner_x, d1.Y, 90, d1.Height), &sf_left, &br_muted);
+    g.DrawString(L"Fullscreen", -1, &f_ui, Gdiplus::RectF(inner_x, d1.Y, 96.0f, d1.Height), &sf_left, &br_muted);
     fill_round_rect(g, d1, 8.0f, gp(st.hover_id == W_DROP_FULLSCREEN ? t.card_alt : t.input_bg));
     stroke_round_rect(g, d1, 8.0f, gp(t.border));
     g.DrawString(st.exclusive_fs ? L"Exclusive (Low Latency)" : L"Borderless Window", -1, &f_ui,
-                 Gdiplus::RectF(d1.X + 12, d1.Y, d1.Width - 28, d1.Height), &sf_left, &br_text);
+                 Gdiplus::RectF(d1.X + 12.0f, d1.Y, d1.Width - 28.0f, d1.Height), &sf_left, &br_text);
     draw_chevron(g, d1.X + d1.Width - 14.0f, d1.Y + d1.Height / 2.0f, gp(t.text_muted));
 
-    g.DrawString(L"VRAM Budget", -1, &f_ui, Gdiplus::RectF(inner_x, d2.Y, 90, d2.Height), &sf_left, &br_muted);
+    g.DrawString(L"VRAM Budget", -1, &f_ui, Gdiplus::RectF(inner_x, d2.Y, 96.0f, d2.Height), &sf_left, &br_muted);
     fill_round_rect(g, d2, 8.0f, gp(st.hover_id == W_DROP_VRAM ? t.card_alt : t.input_bg));
     stroke_round_rect(g, d2, 8.0f, gp(t.border));
     std::wstring vram_lbl = (st.vram_override_mb == 0)
         ? L"Auto (DXGI Detected)"
         : (std::to_wstring(st.vram_override_mb) + L" MB");
     g.DrawString(vram_lbl.c_str(), -1, &f_ui,
-                 Gdiplus::RectF(d2.X + 12, d2.Y, d2.Width - 28, d2.Height), &sf_left, &br_text);
+                 Gdiplus::RectF(d2.X + 12.0f, d2.Y, d2.Width - 28.0f, d2.Height), &sf_left, &br_text);
     draw_chevron(g, d2.X + d2.Width - 14.0f, d2.Y + d2.Height / 2.0f, gp(t.text_muted));
 
     // Log box frame
@@ -544,6 +651,12 @@ void paint_ui(HDC hdc, int cw, int ch) {
     draw_foot_link(W_FOOT_SYSTEM, L"System");
     draw_foot_link(W_FOOT_REVERT, L"Revert");
     draw_foot_link(W_FOOT_GITHUB, L"GitHub");
+
+    // Subtle 1px outer frame border for frameless window crispness
+    if (!is_max) {
+        Gdiplus::Pen outer_pen(gp(t.border), 1.0f);
+        g.DrawRectangle(&outer_pen, 0.5f, 0.5f, static_cast<float>(cw) - 1.0f, static_cast<float>(ch) - 1.0f);
+    }
 
     Gdiplus::Graphics screen(hdc);
     screen.DrawImage(&back, 0, 0);
@@ -612,6 +725,11 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st.hwnd = hwnd;
             refresh_brushes();
 
+            int corner = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
+            MARGINS shadow{1, 1, 1, 1};
+            DwmExtendFrameIntoClientArea(hwnd, &shadow);
+
             st.font_edit = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
             st.font_log = CreateFontW(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
 
@@ -624,6 +742,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             SendMessageW(st.edit_res, WM_SETFONT, reinterpret_cast<WPARAM>(st.font_edit), TRUE);
             SendMessageW(st.edit_log, WM_SETFONT, reinterpret_cast<WPARAM>(st.font_log), TRUE);
+            refresh_brushes();
 
             RECT rc{};
             GetClientRect(hwnd, &rc);
@@ -632,6 +751,53 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             append_log_ui("RobOpt C++ ready. Select a profile and click Apply.");
             return 0;
         }
+        case WM_NCCALCSIZE: {
+            if (wp == TRUE) {
+                if (IsZoomed(hwnd)) {
+                    auto* ncp = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
+                    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                    MONITORINFO mi{};
+                    mi.cbSize = sizeof(mi);
+                    if (GetMonitorInfoW(mon, &mi)) {
+                        ncp->rgrc[0] = mi.rcWork;
+                    }
+                }
+                return 0;
+            }
+            break;
+        }
+        case WM_NCHITTEST: {
+            POINT pt{static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))};
+            ScreenToClient(hwnd, &pt);
+            RECT rc{};
+            GetClientRect(hwnd, &rc);
+
+            if (!IsZoomed(hwnd)) {
+                const int b = 6;
+                bool left = pt.x < b;
+                bool right = pt.x >= rc.right - b;
+                bool top = pt.y < b;
+                bool bottom = pt.y >= rc.bottom - b;
+                if (top && left) return HTTOPLEFT;
+                if (top && right) return HTTOPRIGHT;
+                if (bottom && left) return HTBOTTOMLEFT;
+                if (bottom && right) return HTBOTTOMRIGHT;
+                if (left) return HTLEFT;
+                if (right) return HTRIGHT;
+                if (top) return HTTOP;
+                if (bottom) return HTBOTTOM;
+            }
+
+            int hit = hit_test_point(pt.x, pt.y);
+            if (hit != W_NONE) return HTCLIENT;
+
+            if (pt.y < static_cast<int>(kTitleBarH + 4.0f)) return HTCAPTION;
+            if (pt.x >= st.header_card_rect.X && pt.x <= st.header_card_rect.X + st.header_card_rect.Width &&
+                pt.y >= st.header_card_rect.Y && pt.y <= st.header_card_rect.Y + st.header_card_rect.Height) {
+                return HTCAPTION;
+            }
+            return HTCLIENT;
+        }
         case WM_SIZE: {
             compute_layout(LOWORD(lp), HIWORD(lp));
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -639,8 +805,17 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_GETMINMAXINFO: {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
-            mmi->ptMinTrackSize.x = 420;
-            mmi->ptMinTrackSize.y = 640;
+            mmi->ptMinTrackSize.x = 452;
+            mmi->ptMinTrackSize.y = 670;
+            HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(mon, &mi)) {
+                mmi->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+                mmi->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+                mmi->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
+                mmi->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
+            }
             return 0;
         }
         case WM_ERASEBKGND:
@@ -667,6 +842,11 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_MOUSEMOVE: {
+            if (!st.tracking_mouse) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                TrackMouseEvent(&tme);
+                st.tracking_mouse = true;
+            }
             int x = static_cast<short>(LOWORD(lp));
             int y = static_cast<short>(HIWORD(lp));
             int hit = hit_test_point(x, y);
@@ -674,14 +854,36 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 st.hover_id = hit;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
-            SetCursor(LoadCursorW(nullptr, hit != W_NONE ? IDC_HAND : IDC_ARROW));
+            bool hand = (hit != W_NONE && hit != W_WIN_MIN && hit != W_WIN_MAX && hit != W_WIN_CLOSE);
+            SetCursor(LoadCursorW(nullptr, hand ? IDC_HAND : IDC_ARROW));
             return 0;
+        }
+        case WM_MOUSELEAVE: {
+            st.tracking_mouse = false;
+            if (st.hover_id != W_NONE) {
+                st.hover_id = W_NONE;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_NCMOUSEMOVE: {
+            if (st.hover_id != W_NONE) {
+                st.hover_id = W_NONE;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            break;
         }
         case WM_LBUTTONDOWN: {
             int x = static_cast<short>(LOWORD(lp));
             int y = static_cast<short>(HIWORD(lp));
             int hit = hit_test_point(x, y);
-            if (hit == W_HEADER_THEME) {
+            if (hit == W_WIN_MIN) {
+                ShowWindow(hwnd, SW_MINIMIZE);
+            } else if (hit == W_WIN_MAX) {
+                ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+            } else if (hit == W_WIN_CLOSE) {
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            } else if (hit == W_HEADER_THEME) {
                 st.dark_mode = !st.dark_mode;
                 refresh_brushes();
                 InvalidateRect(hwnd, nullptr, TRUE);
@@ -819,11 +1021,21 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     wc.lpszClassName = L"RobOptQuickResStyleWnd";
     RegisterClassExW(&wc);
 
+    const int win_w = 476;
+    const int win_h = 718;
+    RECT wa{};
+    int win_x = 120;
+    int win_y = 80;
+    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0)) {
+        win_x = wa.left + ((wa.right - wa.left) - win_w) / 2;
+        win_y = wa.top + ((wa.bottom - wa.top) - win_h) / 2;
+    }
+
     HWND hwnd = CreateWindowExW(
         0, wc.lpszClassName,
         L"RobOpt — ROB RUN Optimizer",
-        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 456, 706,
+        WS_POPUP | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_THICKFRAME | WS_CLIPCHILDREN,
+        win_x, win_y, win_w, win_h,
         nullptr, nullptr, hInst, nullptr);
 
     ShowWindow(hwnd, nCmdShow);
