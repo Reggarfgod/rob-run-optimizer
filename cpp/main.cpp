@@ -71,6 +71,7 @@ enum MenuCmdId : int {
 
 constexpr int IDC_EDIT_RES = 301;
 constexpr int IDC_EDIT_LOG = 302;
+constexpr int IDI_APP_ICON = 101;
 constexpr float kTitleBarH = 36.0f;
 
 struct RectFBox {
@@ -398,14 +399,38 @@ void draw_chevron(Gdiplus::Graphics& g, float cx, float cy, Gdiplus::Color col) 
     g.DrawLine(&pen, cx, cy + 2.5f, cx + 4.0f, cy - 1.5f);
 }
 
-void draw_emblem(Gdiplus::Graphics& g, float x, float y, Gdiplus::Color col) {
-    Gdiplus::SolidBrush br(col);
-    Gdiplus::PointF leftWing[] = {{x, y + 3}, {x + 6, y + 6}, {x + 6, y + 11}, {x + 2, y + 9}};
-    Gdiplus::PointF rightWing[] = {{x + 14, y + 3}, {x + 8, y + 6}, {x + 8, y + 11}, {x + 12, y + 9}};
-    Gdiplus::PointF center[] = {{x + 7, y + 1}, {x + 9, y + 10}, {x + 7, y + 14}, {x + 5, y + 10}};
-    g.FillPolygon(&br, leftWing, 4);
-    g.FillPolygon(&br, rightWing, 4);
-    g.FillPolygon(&br, center, 4);
+void draw_robopt_logo(Gdiplus::Graphics& g, float x, float y, float s, bool dark_mode) {
+    Gdiplus::RectF box(x, y, s, s);
+    float rad = s * 0.24f;
+    fill_round_rect(g, box, rad, dark_mode ? Gdiplus::Color(255, 22, 25, 32) : Gdiplus::Color(255, 24, 24, 29));
+    stroke_round_rect(g, box, rad, dark_mode ? Gdiplus::Color(255, 62, 68, 84) : Gdiplus::Color(255, 58, 62, 74), std::max(1.0f, s * 0.05f));
+
+    Gdiplus::PointF upper[] = {
+        {x + s * 0.26f, y + s * 0.76f},
+        {x + s * 0.26f, y + s * 0.24f},
+        {x + s * 0.62f, y + s * 0.24f},
+        {x + s * 0.75f, y + s * 0.37f},
+        {x + s * 0.62f, y + s * 0.50f},
+        {x + s * 0.43f, y + s * 0.50f},
+        {x + s * 0.54f, y + s * 0.37f},
+        {x + s * 0.40f, y + s * 0.37f},
+        {x + s * 0.40f, y + s * 0.69f}
+    };
+    Gdiplus::SolidBrush br_white(Gdiplus::Color(255, 245, 247, 252));
+    g.FillPolygon(&br_white, upper, 9);
+
+    Gdiplus::PointF lower[] = {
+        {x + s * 0.45f, y + s * 0.54f},
+        {x + s * 0.62f, y + s * 0.54f},
+        {x + s * 0.77f, y + s * 0.78f},
+        {x + s * 0.59f, y + s * 0.78f}
+    };
+    Gdiplus::LinearGradientBrush br_mint(
+        Gdiplus::PointF(x + s * 0.45f, y + s * 0.54f),
+        Gdiplus::PointF(x + s * 0.77f, y + s * 0.78f),
+        Gdiplus::Color(255, 74, 222, 128),
+        Gdiplus::Color(255, 34, 211, 238));
+    g.FillPolygon(&br_mint, lower, 4);
 }
 
 void draw_caption_icon(Gdiplus::Graphics& g, int id, const Gdiplus::RectF& r, Gdiplus::Color col, bool maximized) {
@@ -485,7 +510,8 @@ void paint_ui(HDC hdc, int cw, int ch) {
     };
 
     // 0. Custom Title Bar Strip
-    g.DrawString(L"ROB RUN Optimizer", -1, &f_title, Gdiplus::RectF(pad + 2.0f, 6.0f, w - 130.0f, 26.0f), &sf_left, &br_muted);
+    draw_robopt_logo(g, pad, 10.0f, 18.0f, st.dark_mode);
+    g.DrawString(L"ROB RUN Optimizer", -1, &f_title, Gdiplus::RectF(pad + 25.0f, 6.0f, w - 150.0f, 26.0f), &sf_left, &br_muted);
     bool is_max = (IsZoomed(st.hwnd) != FALSE);
     for (int id : {W_WIN_MIN, W_WIN_MAX, W_WIN_CLOSE}) {
         Gdiplus::RectF br = find_box(id);
@@ -502,8 +528,8 @@ void paint_ui(HDC hdc, int cw, int ch) {
     Gdiplus::RectF hdr_r = st.header_card_rect;
     fill_round_rect(g, hdr_r, 12.0f, gp(t.card));
     stroke_round_rect(g, hdr_r, 12.0f, gp(t.border));
-    draw_emblem(g, pad + 14.0f, hdr_r.Y + 18.0f, gp(t.text));
-    float brand_x = pad + 34.0f;
+    draw_robopt_logo(g, pad + 13.0f, hdr_r.Y + 15.0f, 22.0f, st.dark_mode);
+    float brand_x = pad + 42.0f;
     float brand_w = measure_text_w(g, L"RobOpt", f_brand, sf_left);
     g.DrawString(L"RobOpt", -1, &f_brand, Gdiplus::RectF(brand_x, hdr_r.Y, brand_w + 6.0f, hdr_r.Height), &sf_left, &br_text);
 
@@ -723,6 +749,11 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             st.hwnd = hwnd;
+            HINSTANCE hInst = GetModuleHandleW(nullptr);
+            HICON hBig = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR));
+            HICON hSmall = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
+            if (hBig) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hBig));
+            if (hSmall) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hSmall));
             refresh_brushes();
 
             int corner = DWMWCP_ROUND;
@@ -1017,7 +1048,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = hInst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wc.hIcon = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
     wc.lpszClassName = L"RobOptQuickResStyleWnd";
     RegisterClassExW(&wc);
 

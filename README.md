@@ -55,9 +55,11 @@ RobRunOptimizer.exe /restore
 
 ```text
 ├── cpp/
+│   ├── app_icon.ico        # Multi-resolution RobOpt Windows icon (16..256px)
 │   ├── CMakeLists.txt      # CMake build definition
 │   ├── main.cpp            # Win32 + GDI+ GUI, DPI awareness, CLI & UAC worker entry
 │   ├── optimizer_core.hpp  # Optimization profiles, DXGI/Power/NIC/TCP/IFEO & revert engine
+│   ├── resource.rc         # Windows icon resource definition
 │   ├── win_utils.hpp       # Win32 registry, process snapshot, Steam VDF, DXGI helpers
 │   └── json_mini.hpp       # Order-preserving C++17 JSON parser/serializer
 ├── .github/workflows/
@@ -72,7 +74,8 @@ RobRunOptimizer.exe /restore
 
 ### MinGW-w64 (GCC / WinLibs UCRT)
 ```bat
-g++ -std=c++17 -O2 -s -Wall -Wextra -mwindows -municode -static -static-libgcc -static-libstdc++ cpp/main.cpp -o RobRunOptimizer.exe -lgdiplus -ldwmapi -ldxgi -lpowrprof -liphlpapi -lsetupapi -lole32 -lshell32 -lcomctl32 -lgdi32 -luser32 -ladvapi32 -luuid -lws2_32
+windres cpp/resource.rc -O coff -o resource.o
+g++ -std=c++17 -O2 -Wall -Wextra -mwindows -municode -static -static-libgcc -static-libstdc++ cpp/main.cpp resource.o -o RobRunOptimizer.exe -lgdiplus -ldwmapi -ldxgi -lpowrprof -liphlpapi -lsetupapi -lole32 -lshell32 -lcomctl32 -lgdi32 -luser32 -ladvapi32 -luuid -lws2_32
 ```
 
 ### CMake (MinGW Makefiles / Ninja)
