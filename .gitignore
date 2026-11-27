@@ -1,0 +1,18 @@
+# User backups & runtime logs
+backups/
+*.log
+
+# CMake / build artifacts
+build/
+cpp/build/
+cmake-build-*/
+*.o
+*.obj
+*.pdb
+*.ilk
+
+# IDE files
+.idea/
+.vscode/
+.vs/
+*.user
