@@ -1,11 +1,24 @@
 cmake_minimum_required(VERSION 3.16)
-project(RobRunOptimizer LANGUAGES CXX)
+project(RobRunOptimizer LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_executable(RobRunOptimizer WIN32 main.cpp resource.rc)
+add_executable(RobRunOptimizer WIN32
+    src/main.cpp
+    src/common/json_mini.cpp
+    src/common/win_utils.cpp
+    src/optimizer/power_manager.cpp
+    src/optimizer/game_optimizer.cpp
+    src/optimizer/system_network.cpp
+    src/optimizer/restore_manager.cpp
+    src/ui/main_window.cpp
+    src/resources/resource.rc
+)
 
+target_include_directories(RobRunOptimizer PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/src>
+)
 target_compile_definitions(RobRunOptimizer PRIVATE UNICODE _UNICODE)
 
 target_link_libraries(RobRunOptimizer PRIVATE

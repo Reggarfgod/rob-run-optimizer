@@ -63,16 +63,26 @@ RobRunOptimizer.exe /restore
 ## Project Structure
 
 ```text
-├── cpp/
-│   ├── app_icon.ico        # Multi-resolution RobOpt Windows icon (16..256px)
-│   ├── CMakeLists.txt      # CMake build definition
-│   ├── main.cpp            # Frameless Win32 + GDI+ GUI, DPI awareness, CLI & UAC worker
-│   ├── optimizer_core.hpp  # Optimization profiles, DXGI/Power/NIC/TCP/IFEO & revert engine
-│   ├── resource.rc         # Windows icon resource definition
-│   ├── win_utils.hpp       # Win32 registry, process snapshot, Steam VDF, DXGI helpers
-│   └── json_mini.hpp       # Order-preserving C++17 JSON parser/serializer
+├── CMakeLists.txt                       # Root CMake build definition
+├── src/
+│   ├── main.cpp                         # Entry point: DPI awareness, UAC worker & CLI routing
+│   ├── common/
+│   │   ├── json_mini.hpp / .cpp         # Order-preserving C++17 JSON parser/serializer
+│   │   └── win_utils.hpp / .cpp         # Win32 registry, process snapshot, Steam VDF, DXGI helpers
+│   ├── optimizer/
+│   │   ├── profiles.hpp                 # Profile enum, UserOptions & registry key constants
+│   │   ├── power_manager.hpp / .cpp     # Power plan activation & AC PowrProf.dll tuning
+│   │   ├── game_optimizer.hpp / .cpp    # Game config (.dat), GPU/GameDVR/FSE/UWP & backups
+│   │   ├── system_network.hpp / .cpp    # Global HKLM/CPU/Timer/MMCSS/QoS/TCP/NIC & UAC worker
+│   │   └── restore_manager.hpp / .cpp   # System summary & full one-click revert engine
+│   ├── ui/
+│   │   ├── theme.hpp                    # Dark/Light theme palettes & GDI+ vector logo helpers
+│   │   └── main_window.hpp / .cpp       # Frameless Win32 + GDI+ GUI & async task runner
+│   └── resources/
+│       ├── app_icon.ico                 # Multi-resolution RobOpt Windows icon (16..256px)
+│       └── resource.rc                  # Windows icon resource definition
 ├── .github/workflows/
-│   └── build.yml           # CI build workflow (MinGW-w64 static binary)
+│   └── build.yml                        # CI build workflow (MinGW-w64 static binary)
 ├── LICENSE
 └── README.md
 ```
@@ -81,16 +91,16 @@ RobRunOptimizer.exe /restore
 
 ## Building from Source (C++17)
 
-### MinGW-w64 (GCC / WinLibs UCRT)
+### CMake (MinGW-w64 / Ninja)
 ```bat
-windres cpp/resource.rc -O coff -o resource.o
-g++ -std=c++17 -O2 -Wall -Wextra -mwindows -municode -static -static-libgcc -static-libstdc++ cpp/main.cpp resource.o -o RobRunOptimizer.exe -lgdiplus -ldwmapi -ldxgi -lpowrprof -liphlpapi -lsetupapi -lole32 -lshell32 -lcomctl32 -lgdi32 -luser32 -ladvapi32 -luuid -lws2_32
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ```
 
-### CMake (MinGW Makefiles / Ninja)
+### Direct MinGW-w64 (GCC / WinLibs UCRT)
 ```bat
-cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+windres src/resources/resource.rc -O coff -o resource.o
+g++ -std=c++17 -O2 -Wall -Wextra -Isrc -DUNICODE -D_UNICODE -mwindows -municode -static -static-libgcc -static-libstdc++ src/main.cpp src/common/json_mini.cpp src/common/win_utils.cpp src/optimizer/power_manager.cpp src/optimizer/game_optimizer.cpp src/optimizer/system_network.cpp src/optimizer/restore_manager.cpp src/ui/main_window.cpp resource.o -o RobRunOptimizer.exe -lgdiplus -ldwmapi -ldxgi -lpowrprof -liphlpapi -lsetupapi -lole32 -lshell32 -lcomctl32 -lgdi32 -luser32 -ladvapi32 -luuid -lws2_32
 ```
 
 ---

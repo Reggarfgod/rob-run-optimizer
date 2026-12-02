@@ -1,14 +1,15 @@
-#include "optimizer_core.hpp"
+#include "ui/main_window.hpp"
+
+#include "optimizer/game_optimizer.hpp"
+#include "optimizer/profiles.hpp"
+#include "optimizer/restore_manager.hpp"
+#include "optimizer/system_network.hpp"
+#include "ui/theme.hpp"
 
 #include <commctrl.h>
 #include <dwmapi.h>
-#include <gdiplus.h>
-#include <shellapi.h>
 
 #include <algorithm>
-#include <array>
-#include <cstdio>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -23,14 +24,16 @@
 #define DWMWCP_ROUND 2
 #endif
 
+namespace ui {
+
 namespace {
 
-constexpr UINT WM_APP_LOG = WM_APP + 1;
+constexpr UINT WM_APP_LOG  = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
 
 const wchar_t* kAppVersion = L"v1.3.0";
-const wchar_t* kGithubUrl = L"https://github.com/Reggarfgod/rob-run-optimizer";
-const wchar_t* kNoPingUrl = L"https://nopi.ng/reggarf";
+const wchar_t* kGithubUrl  = L"https://github.com/Reggarfgod/rob-run-optimizer";
+const wchar_t* kNoPingUrl  = L"https://nopi.ng/reggarf";
 
 enum WidgetId : int {
     W_NONE = 0,
@@ -75,93 +78,15 @@ enum MenuCmdId : int {
     M_VRAM_4096
 };
 
-constexpr int IDC_EDIT_RES = 301;
-constexpr int IDC_EDIT_LOG = 302;
-constexpr int IDI_APP_ICON = 101;
-constexpr float kTitleBarH = 36.0f;
+constexpr int IDC_EDIT_RES  = 301;
+constexpr int IDC_EDIT_LOG  = 302;
+constexpr int IDI_APP_ICON  = 101;
+constexpr float kTitleBarH  = 36.0f;
 
 struct RectFBox {
     int id = W_NONE;
     Gdiplus::RectF r;
 };
-
-struct Theme {
-    COLORREF bg;
-    COLORREF card;
-    COLORREF card_alt;
-    COLORREF border;
-    COLORREF border_active;
-    COLORREF divider;
-    COLORREF text;
-    COLORREF text_muted;
-    COLORREF cta_bg;
-    COLORREF cta_fg;
-    COLORREF input_bg;
-    COLORREF status_ok;
-    COLORREF status_warn;
-    COLORREF close_hover;
-};
-
-constexpr Theme kDarkTheme{
-    RGB(10, 10, 12),     // bg
-    RGB(18, 18, 21),     // card
-    RGB(26, 26, 32),     // card_alt
-    RGB(38, 38, 45),     // border
-    RGB(234, 236, 239),  // border_active
-    RGB(30, 30, 36),     // divider
-    RGB(242, 243, 247),  // text
-    RGB(130, 134, 146),  // text_muted
-    RGB(212, 214, 220),  // cta_bg
-    RGB(17, 17, 20),     // cta_fg
-    RGB(14, 14, 17),     // input_bg
-    RGB(74, 222, 128),   // status_ok
-    RGB(250, 204, 21),   // status_warn
-    RGB(220, 38, 38)     // close_hover
-};
-
-constexpr Theme kLightTheme{
-    RGB(243, 244, 246),  // bg
-    RGB(255, 255, 255),  // card
-    RGB(238, 240, 244),  // card_alt
-    RGB(216, 220, 228),  // border
-    RGB(24, 24, 27),     // border_active
-    RGB(226, 229, 235),  // divider
-    RGB(17, 17, 20),     // text
-    RGB(100, 108, 122),  // text_muted
-    RGB(24, 24, 27),     // cta_bg
-    RGB(255, 255, 255),  // cta_fg
-    RGB(250, 250, 252),  // input_bg
-    RGB(22, 163, 74),    // status_ok
-    RGB(217, 119, 6),    // status_warn
-    RGB(220, 38, 38)     // close_hover
-};
-
-inline Gdiplus::Color gp(COLORREF c, BYTE a = 255) {
-    return Gdiplus::Color(a, GetRValue(c), GetGValue(c), GetBValue(c));
-}
-
-void add_round_rect(Gdiplus::GraphicsPath& path, const Gdiplus::RectF& r, float rad) {
-    float d = rad * 2.0f;
-    path.AddArc(r.X, r.Y, d, d, 180.0f, 90.0f);
-    path.AddArc(r.X + r.Width - d, r.Y, d, d, 270.0f, 90.0f);
-    path.AddArc(r.X + r.Width - d, r.Y + r.Height - d, d, d, 0.0f, 90.0f);
-    path.AddArc(r.X, r.Y + r.Height - d, d, d, 90.0f, 90.0f);
-    path.CloseFigure();
-}
-
-void fill_round_rect(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float rad, Gdiplus::Color fill) {
-    Gdiplus::GraphicsPath p;
-    add_round_rect(p, r, rad);
-    Gdiplus::SolidBrush br(fill);
-    g.FillPath(&br, &p);
-}
-
-void stroke_round_rect(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float rad, Gdiplus::Color stroke, float w = 1.0f) {
-    Gdiplus::GraphicsPath p;
-    add_round_rect(p, r, rad);
-    Gdiplus::Pen pen(stroke, w);
-    g.DrawPath(&pen, &p);
-}
 
 struct AppState {
     HWND hwnd = nullptr;
@@ -341,8 +266,7 @@ void compute_layout(int cw, int ch) {
     st.hit_boxes.push_back({W_HEADER_THEME, Gdiplus::RectF(pad + w - theme_w - 12.0f, hdr_y + 11.0f, theme_w, 30.0f)});
     st.hit_boxes.push_back({W_HEADER_RES, Gdiplus::RectF(pad + w - theme_w - res_w - 20.0f, hdr_y + 11.0f, res_w, 30.0f)});
 
-    // Section 1: 2x2 profile cards
-    // Row 1: 3 FPS profiles, Row 2: Latency & Revert
+    // Section 1: 3 + 2 profile cards
     float sec1_y = hdr_y + hdr_h + 16.0f;
     float card_y0 = sec1_y + 22.0f;
     float gap3 = 8.0f;
@@ -413,47 +337,6 @@ void compute_layout(int cw, int ch) {
                    static_cast<int>(st.log_box_rect.Width - 16),
                    static_cast<int>(st.log_box_rect.Height - 12), TRUE);
     }
-}
-
-void draw_chevron(Gdiplus::Graphics& g, float cx, float cy, Gdiplus::Color col) {
-    Gdiplus::Pen pen(col, 1.4f);
-    pen.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound, Gdiplus::DashCapRound);
-    g.DrawLine(&pen, cx - 4.0f, cy - 1.5f, cx, cy + 2.5f);
-    g.DrawLine(&pen, cx, cy + 2.5f, cx + 4.0f, cy - 1.5f);
-}
-
-void draw_robopt_logo(Gdiplus::Graphics& g, float x, float y, float s, bool dark_mode) {
-    Gdiplus::RectF box(x, y, s, s);
-    float rad = s * 0.24f;
-    fill_round_rect(g, box, rad, dark_mode ? Gdiplus::Color(255, 22, 25, 32) : Gdiplus::Color(255, 24, 24, 29));
-    stroke_round_rect(g, box, rad, dark_mode ? Gdiplus::Color(255, 62, 68, 84) : Gdiplus::Color(255, 58, 62, 74), std::max(1.0f, s * 0.05f));
-
-    Gdiplus::PointF upper[] = {
-        {x + s * 0.26f, y + s * 0.76f},
-        {x + s * 0.26f, y + s * 0.24f},
-        {x + s * 0.62f, y + s * 0.24f},
-        {x + s * 0.75f, y + s * 0.37f},
-        {x + s * 0.62f, y + s * 0.50f},
-        {x + s * 0.43f, y + s * 0.50f},
-        {x + s * 0.54f, y + s * 0.37f},
-        {x + s * 0.40f, y + s * 0.37f},
-        {x + s * 0.40f, y + s * 0.69f}
-    };
-    Gdiplus::SolidBrush br_white(Gdiplus::Color(255, 245, 247, 252));
-    g.FillPolygon(&br_white, upper, 9);
-
-    Gdiplus::PointF lower[] = {
-        {x + s * 0.45f, y + s * 0.54f},
-        {x + s * 0.62f, y + s * 0.54f},
-        {x + s * 0.77f, y + s * 0.78f},
-        {x + s * 0.59f, y + s * 0.78f}
-    };
-    Gdiplus::LinearGradientBrush br_mint(
-        Gdiplus::PointF(x + s * 0.45f, y + s * 0.54f),
-        Gdiplus::PointF(x + s * 0.77f, y + s * 0.78f),
-        Gdiplus::Color(255, 74, 222, 128),
-        Gdiplus::Color(255, 34, 211, 238));
-    g.FillPolygon(&br_mint, lower, 4);
 }
 
 void draw_caption_icon(Gdiplus::Graphics& g, int id, const Gdiplus::RectF& r, Gdiplus::Color col, bool maximized) {
@@ -577,7 +460,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     stroke_round_rect(g, hthm_r, 8.0f, gp(st.hover_id == W_HEADER_THEME ? t.text_muted : t.border));
     g.DrawString(st.dark_mode ? L"Light" : L"Dark", -1, &f_ui, hthm_r, &sf_center, &br_muted);
 
-    // Section 1 header + dynamically measured line
+    // Section 1 header
     float sec1_y = hdr_r.Y + hdr_r.Height + 16.0f;
     const wchar_t* sec1_lbl = L"O P T I M I Z A T I O N   P R O F I L E S";
     float sec1_w = measure_text_w(g, sec1_lbl, f_sec, sf_left);
@@ -608,7 +491,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
         g.DrawString(c.sub, -1, c.compact ? &f_card3_s : &f_card_s, Gdiplus::RectF(cr.X + pad_l, cr.Y + 34.0f, cr.Width - pad_w, 16.0f), &sf_left, &br_muted);
     }
 
-    // Section 2: Custom Resolution + dynamically measured line
+    // Section 2: Custom Resolution
     float sec2_y = st.res_input_box.Y - 22.0f;
     const wchar_t* sec2_lbl = L"C U S T O M   R E S O L U T I O N";
     float sec2_w = measure_text_w(g, sec2_lbl, f_sec, sf_left);
@@ -1038,54 +921,8 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES};
-    InitCommonControlsEx(&icc);
-
-    HMODULE u32 = GetModuleHandleW(L"user32.dll");
-    if (u32) {
-        using FnDpi = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
-        auto fn = reinterpret_cast<FnDpi>(reinterpret_cast<void*>(GetProcAddress(u32, "SetProcessDpiAwarenessContext")));
-        if (fn) fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    }
-
-    int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-
-    if (argc >= 3 && (std::wstring(argv[1]) == L"--worker-admin-apply" || std::wstring(argv[1]) == L"--worker-admin-restore")) {
-        fs::path broot(argv[2]);
-        fs::path log_file = broot / "backups" / "admin_worker.log";
-        std::string collected;
-        auto wlog = [&](const std::string& m) { collected += m + "\r\n"; };
-        if (std::wstring(argv[1]) == L"--worker-admin-apply") robopt::apply_admin_tweaks_direct(broot, wlog);
-        else robopt::restore_admin_tweaks_direct(broot, wlog);
-        winu::write_file_bytes(log_file, collected);
-        LocalFree(argv);
-        CoUninitialize();
-        return 0;
-    }
-
-    st.backup_root = winu::resolve_writable_backup_root();
-
-    if (argc >= 2) {
-        std::wstring arg1 = winu::to_lower_w(argv[1]);
-        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
-            FILE* fp = nullptr;
-            freopen_s(&fp, "CONOUT$", "w", stdout);
-        }
-        auto cli_log = [](const std::string& m) {
-            std::printf("%s\n", m.c_str());
-            std::fflush(stdout);
-            OutputDebugStringA((m + "\n").c_str());
-        };
-        if (arg1 == L"/potato" || arg1 == L"-potato") { robopt::apply_user_optimization(robopt::Profile::Potato, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
-        if (arg1 == L"/fullquality" || arg1 == L"-fullquality" || arg1 == L"/quality" || arg1 == L"-quality") { robopt::apply_user_optimization(robopt::Profile::FullQuality, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
-        if (arg1 == L"/competitive" || arg1 == L"-competitive") { robopt::apply_user_optimization(robopt::Profile::Competitive, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
-        if (arg1 == L"/admin" || arg1 == L"-admin") { robopt::apply_admin_tweaks(st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
-        if (arg1 == L"/restore" || arg1 == L"-restore" || arg1 == L"/revert") { robopt::restore_all(st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
-    }
-    if (argv) LocalFree(argv);
+int run_main_window(HINSTANCE hInst, int nCmdShow, const fs::path& backup_root) {
+    st.backup_root = backup_root;
 
     Gdiplus::GdiplusStartupInput gsi;
     Gdiplus::GdiplusStartup(&st.gdiplus_token, &gsi, nullptr);
@@ -1128,6 +965,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     }
 
     if (st.gdiplus_token) Gdiplus::GdiplusShutdown(st.gdiplus_token);
-    CoUninitialize();
     return static_cast<int>(msg.wParam);
 }
+
+} // namespace ui

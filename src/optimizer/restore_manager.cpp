@@ -1,0 +1,323 @@
+#include "optimizer/restore_manager.hpp"
+
+#include "common/json_mini.hpp"
+#include "optimizer/game_optimizer.hpp"
+#include "optimizer/power_manager.hpp"
+#include "optimizer/system_network.hpp"
+
+#include <set>
+#include <sstream>
+
+namespace robopt {
+
+namespace j = json_mini;
+
+std::string get_system_summary(const fs::path& backup_root) {
+    fs::path steam_root = winu::get_steam_install_path();
+    auto libs = winu::get_steam_library_paths(steam_root);
+    fs::path game_dir = winu::find_rob_run_game_dir(libs);
+    fs::path settings_dir = winu::get_local_low_path() / "Kefir" / "ROB RUN" / "settings";
+    int w = 1920, h = 1080, hz = 60;
+    winu::get_native_resolution(w, h, &hz);
+    std::string gpu_name;
+    int vram = 4096;
+    winu::get_gpu_info(gpu_name, vram);
+    std::string pp = get_active_power_plan_guid();
+    bool rob_open = winu::is_process_running(L"rob run.exe");
+    bool steam_open = winu::is_process_running(L"steam.exe");
+
+    int dat_count = 0;
+    std::error_code ec;
+    if (fs::exists(settings_dir, ec)) {
+        for (auto& e : fs::directory_iterator(settings_dir, ec)) {
+            if (e.is_regular_file()) {
+                std::wstring fn = winu::to_lower_w(e.path().filename().wstring());
+                if (fn.rfind(L"settings_steam_4262460_", 0) == 0 && e.path().extension() == L".dat") ++dat_count;
+            }
+        }
+    }
+
+    auto nic_names = get_active_physical_nic_names();
+
+    std::ostringstream oss;
+    oss << "RobOpt — Universal ROB RUN Optimizer (Native C++)\n\n"
+        << "GPU: " << gpu_name << " (" << vram << " MB VRAM)\n"
+        << "Display (Native): " << w << "x" << h << " @ " << hz << " Hz\n"
+        << "Active Network: " << (nic_names.empty() ? "None detected" : nic_names[0]) << "\n"
+        << "Active Power Plan: " << (pp.empty() ? "Unknown" : pp) << "\n"
+        << "Steam Root: " << (steam_root.empty() ? "Not found" : winu::wide_to_utf8(steam_root.wstring())) << "\n"
+        << "ROB RUN Dir: " << (game_dir.empty() ? "Not found" : winu::wide_to_utf8(game_dir.wstring())) << "\n"
+        << "Settings Profiles Found: " << dat_count << " (" << winu::wide_to_utf8(settings_dir.wstring()) << ")\n"
+        << "Backups Dir: " << winu::wide_to_utf8((backup_root / "backups").wstring()) << "\n"
+        << "Running: ROB RUN=" << (rob_open ? "Yes" : "No") << ", Steam=" << (steam_open ? "Yes" : "No");
+    return oss.str();
+}
+
+void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
+    fs::path backup_dir = backup_root / "backups";
+    std::error_code ec;
+
+    if (winu::reg_key_exists(HKEY_LOCAL_MACHINE, kIfeoBasePath)) {
+        winu::reg_delete_tree(HKEY_LOCAL_MACHINE, kIfeoBasePath);
+        log("[ROB-ADMIN] OK: Removed IFEO PerfOptions for ROB RUN.exe.");
+    }
+
+    fs::path admin_bak = backup_dir / "admin_reg_backup.json";
+    std::string raw;
+    if (winu::read_file_bytes(admin_bak, raw)) {
+        try {
+            j::Value b = j::parse(raw);
+            if (const j::Value* v = b.get("HwSchMode")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kGpuSchedPath, L"HwSchMode");
+                else winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGpuSchedPath, L"HwSchMode", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("SystemResponsiveness")) {
+                if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"SystemResponsiveness", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("NetworkThrottlingIndex")) {
+                if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"NetworkThrottlingIndex", static_cast<DWORD>(v->int_val));
+            }
+            if (winu::reg_key_exists(HKEY_LOCAL_MACHINE, kGamesTaskPath)) {
+                if (const j::Value* v = b.get("Games_GpuPriority")) {
+                    if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"GPU Priority", static_cast<DWORD>(v->int_val));
+                }
+                if (const j::Value* v = b.get("Games_Priority")) {
+                    if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Priority", static_cast<DWORD>(v->int_val));
+                }
+                if (const j::Value* v = b.get("Games_SchedulingCategory")) {
+                    if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Scheduling Category", winu::utf8_to_wide(v->str_val));
+                }
+                if (const j::Value* v = b.get("Games_SfioPriority")) {
+                    if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", winu::utf8_to_wide(v->str_val));
+                }
+                if (const j::Value* v = b.get("Games_BackgroundOnly")) {
+                    if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", winu::utf8_to_wide(v->str_val));
+                }
+                if (const j::Value* v = b.get("Games_ClockRate")) {
+                    if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", static_cast<DWORD>(v->int_val));
+                }
+            }
+            if (const j::Value* v = b.get("Win32PrioritySeparation")) {
+                if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("GlobalTimerResolutionRequests")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("PowerThrottlingOff")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("NonBestEffortLimit")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit", static_cast<DWORD>(v->int_val));
+            }
+        } catch (...) { }
+        fs::remove(admin_bak, ec);
+        log("[ROB-ADMIN] OK: Restored HKLM GPU scheduler, MMCSS, Power Throttling & QoS settings.");
+    }
+
+    fs::path tcp_bak = backup_dir / "tcp_interfaces_backup.json";
+    if (winu::read_file_bytes(tcp_bak, raw)) {
+        try {
+            j::Value b = j::parse(raw);
+            for (const auto& kv : b.obj_val) {
+                std::wstring if_key = std::wstring(kTcpIfBasePath) + L"\\" + winu::utf8_to_wide(kv.first);
+                if (!winu::reg_key_exists(HKEY_LOCAL_MACHINE, if_key)) continue;
+                for (const char* name : {"TcpAckFrequency", "TCPNoDelay", "TcpDelAckTicks"}) {
+                    if (const j::Value* v = kv.second.get(name)) {
+                        std::wstring wn = winu::utf8_to_wide(name);
+                        if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, if_key, wn);
+                        else winu::reg_write_dword(HKEY_LOCAL_MACHINE, if_key, wn, static_cast<DWORD>(v->int_val));
+                    }
+                }
+            }
+        } catch (...) { }
+        fs::remove(tcp_bak, ec);
+        log("[ROB-ADMIN] OK: Restored TCP interface settings.");
+    }
+
+    fs::path netsh_bak = backup_dir / "netsh_tcp_backup.json";
+    if (winu::read_file_bytes(netsh_bak, raw)) {
+        try {
+            j::Value b = j::parse(raw);
+            if (const j::Value* v = b.get("autotuninglevel")) {
+                if (v->type == j::Type::String && !v->str_val.empty()) {
+                    winu::run_hidden_command(L"netsh int tcp set global autotuninglevel=" + winu::utf8_to_wide(v->str_val));
+                }
+            }
+            if (const j::Value* v = b.get("ecncapability")) {
+                if (v->type == j::Type::String && !v->str_val.empty()) {
+                    winu::run_hidden_command(L"netsh int tcp set global ecncapability=" + winu::utf8_to_wide(v->str_val));
+                }
+            }
+            if (const j::Value* v = b.get("timestamps")) {
+                if (v->type == j::Type::String && !v->str_val.empty()) {
+                    winu::run_hidden_command(L"netsh int tcp set global timestamps=" + winu::utf8_to_wide(v->str_val));
+                }
+            }
+        } catch (...) { }
+        fs::remove(netsh_bak, ec);
+        log("[ROB-ADMIN] OK: Restored netsh TCP global settings.");
+    }
+
+    fs::path nic_bak = backup_dir / "net_adapter_backup.json";
+    if (winu::read_file_bytes(nic_bak, raw)) {
+        std::set<std::wstring> touched_guids;
+        try {
+            j::Value arr = j::parse(raw);
+            for (const auto& item : arr.arr_val) {
+                const j::Value* sk = item.get("SubKey");
+                const j::Value* nm = item.get("Name");
+                const j::Value* vl = item.get("Value");
+                if (sk && nm && vl && sk->type == j::Type::String && nm->type == j::Type::String && vl->type == j::Type::String) {
+                    std::wstring wsk = winu::utf8_to_wide(sk->str_val);
+                    winu::reg_write_string(HKEY_LOCAL_MACHINE, wsk, winu::utf8_to_wide(nm->str_val), winu::utf8_to_wide(vl->str_val));
+                    std::wstring inst;
+                    if (winu::reg_read_string(HKEY_LOCAL_MACHINE, wsk, L"NetCfgInstanceId", inst)) {
+                        touched_guids.insert(winu::to_lower_w(inst));
+                    }
+                }
+            }
+        } catch (...) { }
+        if (!touched_guids.empty()) restart_active_net_adapters_by_guid(touched_guids);
+        fs::remove(nic_bak, ec);
+        log("[ROB-ADMIN] OK: Restored network adapter properties.");
+    }
+}
+
+void restore_all(const fs::path& backup_root, const LogFn& log) {
+    if (winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"steam.exe")) {
+        log("[ROB-OPT] WARNING: Close ROB RUN and Steam before reverting so files aren't overwritten.");
+        return;
+    }
+
+    fs::path backup_dir = backup_root / "backups";
+    fs::path steam_root = winu::get_steam_install_path();
+    auto libs = winu::get_steam_library_paths(steam_root);
+    fs::path game_dir = winu::find_rob_run_game_dir(libs);
+    fs::path game_exe = game_dir.empty() ? fs::path() : (game_dir / "ROB RUN.exe");
+    fs::path eac_exe = game_dir.empty() ? fs::path() : (game_dir / "start_protected_game.exe");
+    fs::path settings_dir = winu::get_local_low_path() / "Kefir" / "ROB RUN" / "settings";
+    fs::path steam_userdata = steam_root.empty() ? fs::path() : (steam_root / "userdata");
+
+    std::error_code ec;
+    // 1. Restore settings_*.dat
+    if (fs::exists(backup_dir, ec) && fs::exists(settings_dir, ec)) {
+        for (auto& entry : fs::directory_iterator(backup_dir, ec)) {
+            if (!entry.is_regular_file()) continue;
+            std::wstring fn = entry.path().filename().wstring();
+            if (fn.rfind(L"settings_", 0) == 0 && fn.size() > 14 && fn.substr(fn.size() - 5) == L".orig") {
+                std::wstring orig_name = fn.substr(9, fn.size() - 9 - 5);
+                fs::path dest = settings_dir / orig_name;
+                fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing, ec);
+                if (!ec) {
+                    fs::remove(entry.path(), ec);
+                    log("[ROB-OPT] OK: Restored game settings: " + winu::wide_to_utf8(dest.wstring()));
+                }
+            }
+        }
+    }
+
+    // 2. Clean Steam LaunchOptions if any hook present
+    clear_old_steam_launch_wrapper(steam_userdata, backup_dir, false, log);
+    fs::remove(backup_dir / "steam_launch_backup.json", ec);
+    if (fs::exists(backup_dir, ec)) {
+        for (auto& entry : fs::directory_iterator(backup_dir, ec)) {
+            std::wstring fn = entry.path().filename().wstring();
+            if (fn.rfind(L"steam_", 0) == 0 && fn.size() > 5 && fn.substr(fn.size() - 5) == L".orig") {
+                fs::remove(entry.path(), ec);
+            }
+        }
+    }
+
+    // 3. Restore User State
+    fs::path state_file = backup_dir / "user_state_backup.json";
+    std::string raw;
+    if (winu::read_file_bytes(state_file, raw)) {
+        try {
+            j::Value st = j::parse(raw);
+            if (const j::Value* v = st.get("PowerPlanGuid")) {
+                if (v->type == j::Type::String) {
+                    const j::Value* mv = st.get("PrevAcMinProc");
+                    const j::Value* pv = st.get("PrevAcPcieAspm");
+                    const j::Value* uv = st.get("PrevAcUsbSuspend");
+                    restore_power_settings(
+                        v->str_val,
+                        mv && mv->type == j::Type::Number, mv ? static_cast<DWORD>(mv->int_val) : 0,
+                        pv && pv->type == j::Type::Number, pv ? static_cast<DWORD>(pv->int_val) : 0,
+                        uv && uv->type == j::Type::Number, uv ? static_cast<DWORD>(uv->int_val) : 0,
+                        log);
+                }
+            }
+
+            auto restore_str_reg = [](const wchar_t* path, const std::wstring& name, const j::Value* v) {
+                if (!v || v->type == j::Type::Null) winu::reg_delete_value(HKEY_CURRENT_USER, path, name);
+                else if (v->type == j::Type::String) winu::reg_write_string(HKEY_CURRENT_USER, path, name, winu::utf8_to_wide(v->str_val));
+            };
+            auto restore_dw_reg = [](const wchar_t* path, const wchar_t* name, const j::Value* v) {
+                if (!v || v->type == j::Type::Null) winu::reg_delete_value(HKEY_CURRENT_USER, path, name);
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_CURRENT_USER, path, name, static_cast<DWORD>(v->int_val));
+            };
+
+            if (const j::Value* ge = st.get("GameExe")) {
+                if (ge->type == j::Type::String) restore_str_reg(kGpuPrefRegPath, winu::utf8_to_wide(ge->str_val), st.get("PrevGameGpuPref"));
+                if (ge->type == j::Type::String) restore_str_reg(kAppCompatLayersPath, winu::utf8_to_wide(ge->str_val), st.get("PrevGameAppCompat"));
+            }
+            if (!game_exe.empty()) restore_str_reg(kGpuPrefRegPath, game_exe.wstring(), st.get("PrevGameGpuPref"));
+            if (!game_exe.empty()) restore_str_reg(kAppCompatLayersPath, game_exe.wstring(), st.get("PrevGameAppCompat"));
+
+            if (const j::Value* ee = st.get("EacExe")) {
+                if (ee->type == j::Type::String) restore_str_reg(kGpuPrefRegPath, winu::utf8_to_wide(ee->str_val), st.get("PrevEacGpuPref"));
+            }
+            if (!eac_exe.empty()) restore_str_reg(kGpuPrefRegPath, eac_exe.wstring(), st.get("PrevEacGpuPref"));
+            log("[ROB-OPT] OK: Reverted UserGpuPreferences & AppCompat layers.");
+
+            restore_dw_reg(kGameBarRegPath, L"AutoGameModeEnabled", st.get("PrevAutoGameMode"));
+            restore_dw_reg(kGameBarRegPath, L"AllowAutoGameMode", st.get("PrevAllowAutoGameMode"));
+            restore_dw_reg(kGameBarRegPath, L"GamePanelStartupTipIndex", st.get("PrevGameBarTipIndex"));
+            restore_dw_reg(kGameBarRegPath, L"ShowStartupPanel", st.get("PrevShowStartupPanel"));
+            restore_dw_reg(kGameDvrRegPath, L"AppCaptureEnabled", st.get("PrevAppCaptureEnabled"));
+            restore_dw_reg(kGameDvrRegPath, L"HistoricalCaptureEnabled", st.get("PrevHistoricalCaptureEnabled"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_Enabled", st.get("PrevGameDvrEnabled"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_FSEBehaviorMode", st.get("PrevFseBehaviorMode"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode", st.get("PrevHonorFseBehaviorMode"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible", st.get("PrevDxgiHonorFse"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags", st.get("PrevEfseFlags"));
+            restore_dw_reg(kBgAppsRegPath, L"GlobalUserDisabled", st.get("PrevBgAppsDisabled"));
+            log("[ROB-OPT] OK: Reverted Windows Game Mode, Game Bar & Game DVR registry.");
+
+            if (const j::Value* ue = st.get("UnityRegExisted")) {
+                if (ue->type == j::Type::Bool && ue->bool_val && winu::reg_key_exists(HKEY_CURRENT_USER, kUnityRegPath)) {
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Width_h182942802", st.get("PrevUnityWidth"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Height_h2627697771", st.get("PrevUnityHeight"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Use Native_h1405027254", st.get("PrevUnityUseNative"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806", st.get("PrevUnityFullscreenMode"));
+                    log("[ROB-OPT] OK: Reverted Unity display registry.");
+                }
+            }
+        } catch (...) { }
+        fs::remove(state_file, ec);
+    }
+
+    // 4. Revert Admin Tweaks if any exist
+    bool has_admin = fs::exists(backup_dir / "admin_reg_backup.json", ec) ||
+                     fs::exists(backup_dir / "net_adapter_backup.json", ec) ||
+                     fs::exists(backup_dir / "tcp_interfaces_backup.json", ec) ||
+                     fs::exists(backup_dir / "netsh_tcp_backup.json", ec) ||
+                     winu::reg_key_exists(HKEY_LOCAL_MACHINE, kIfeoBasePath);
+    if (has_admin) {
+        if (winu::is_elevated()) {
+            restore_admin_tweaks_direct(backup_root, log);
+        } else {
+            log("[ROB-ADMIN] Requesting Administrator (UAC) elevation to revert HKLM/NIC tweaks...");
+            run_elevated_worker(L"--worker-admin-restore", backup_root, log);
+        }
+    }
+
+    fs::remove(backup_dir / "selected_profile.txt", ec);
+    fs::remove(backup_root / "launch.log", ec);
+    log("[ROB-OPT] OK: All settings reverted successfully.");
+}
+
+} // namespace robopt

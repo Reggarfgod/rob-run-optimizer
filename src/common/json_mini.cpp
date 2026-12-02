@@ -1,73 +1,94 @@
-#pragma once
+#include "common/json_mini.hpp"
 
 #include <cctype>
-#include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 
 namespace json_mini {
 
-enum class Type { Null, Bool, Number, String, Array, Object };
+Value Value::make_null() { return Value{}; }
 
-struct Value {
-    Type type = Type::Null;
-    bool bool_val = false;
-    double num_val = 0.0;
-    bool is_int = false;
-    int64_t int_val = 0;
-    std::string str_val;
-    std::vector<Value> arr_val;
-    std::vector<std::pair<std::string, Value>> obj_val; // preserves insertion order
+Value Value::make_bool(bool b) {
+    Value v;
+    v.type = Type::Bool;
+    v.bool_val = b;
+    return v;
+}
 
-    static Value make_null() { return Value{}; }
-    static Value make_bool(bool b) { Value v; v.type = Type::Bool; v.bool_val = b; return v; }
-    static Value make_int(int64_t n) { Value v; v.type = Type::Number; v.is_int = true; v.int_val = n; v.num_val = static_cast<double>(n); return v; }
-    static Value make_double(double d) { Value v; v.type = Type::Number; v.is_int = false; v.num_val = d; return v; }
-    static Value make_string(std::string s) { Value v; v.type = Type::String; v.str_val = std::move(s); return v; }
-    static Value make_array() { Value v; v.type = Type::Array; return v; }
-    static Value make_object() { Value v; v.type = Type::Object; return v; }
+Value Value::make_int(int64_t n) {
+    Value v;
+    v.type = Type::Number;
+    v.is_int = true;
+    v.int_val = n;
+    v.num_val = static_cast<double>(n);
+    return v;
+}
 
-    bool has(const std::string& key) const {
-        if (type != Type::Object) return false;
-        for (const auto& kv : obj_val) {
-            if (kv.first == key) return true;
-        }
-        return false;
+Value Value::make_double(double d) {
+    Value v;
+    v.type = Type::Number;
+    v.is_int = false;
+    v.num_val = d;
+    return v;
+}
+
+Value Value::make_string(std::string s) {
+    Value v;
+    v.type = Type::String;
+    v.str_val = std::move(s);
+    return v;
+}
+
+Value Value::make_array() {
+    Value v;
+    v.type = Type::Array;
+    return v;
+}
+
+Value Value::make_object() {
+    Value v;
+    v.type = Type::Object;
+    return v;
+}
+
+bool Value::has(const std::string& key) const {
+    if (type != Type::Object) return false;
+    for (const auto& kv : obj_val) {
+        if (kv.first == key) return true;
     }
+    return false;
+}
 
-    const Value* get(const std::string& key) const {
-        if (type != Type::Object) return nullptr;
-        for (const auto& kv : obj_val) {
-            if (kv.first == key) return &kv.second;
-        }
-        return nullptr;
+const Value* Value::get(const std::string& key) const {
+    if (type != Type::Object) return nullptr;
+    for (const auto& kv : obj_val) {
+        if (kv.first == key) return &kv.second;
     }
+    return nullptr;
+}
 
-    Value* get_mut(const std::string& key) {
-        if (type != Type::Object) return nullptr;
-        for (auto& kv : obj_val) {
-            if (kv.first == key) return &kv.second;
-        }
-        return nullptr;
+Value* Value::get_mut(const std::string& key) {
+    if (type != Type::Object) return nullptr;
+    for (auto& kv : obj_val) {
+        if (kv.first == key) return &kv.second;
     }
+    return nullptr;
+}
 
-    void set(const std::string& key, Value val) {
-        if (type != Type::Object) type = Type::Object;
-        for (auto& kv : obj_val) {
-            if (kv.first == key) {
-                kv.second = std::move(val);
-                return;
-            }
+void Value::set(const std::string& key, Value val) {
+    if (type != Type::Object) type = Type::Object;
+    for (auto& kv : obj_val) {
+        if (kv.first == key) {
+            kv.second = std::move(val);
+            return;
         }
-        obj_val.emplace_back(key, std::move(val));
     }
-};
+    obj_val.emplace_back(key, std::move(val));
+}
+
+namespace {
 
 class Parser {
     const std::string& s_;
@@ -166,7 +187,6 @@ class Parser {
 
 public:
     explicit Parser(const std::string& s) : s_(s) {
-        // Skip UTF-8 BOM if present
         if (s_.size() >= 3 && static_cast<unsigned char>(s_[0]) == 0xEF &&
             static_cast<unsigned char>(s_[1]) == 0xBB && static_cast<unsigned char>(s_[2]) == 0xBF) {
             pos_ = 3;
@@ -215,12 +235,7 @@ public:
     }
 };
 
-inline Value parse(const std::string& s) {
-    Parser p(s);
-    return p.parse();
-}
-
-inline void escape_str(std::string& out, const std::string& s) {
+void escape_str(std::string& out, const std::string& s) {
     out.push_back('"');
     for (unsigned char c : s) {
         switch (c) {
@@ -245,7 +260,7 @@ inline void escape_str(std::string& out, const std::string& s) {
     out.push_back('"');
 }
 
-inline void dump_impl(const Value& v, std::string& out, bool pretty, int indent) {
+void dump_impl(const Value& v, std::string& out, bool pretty, int indent) {
     switch (v.type) {
         case Type::Null: out += "null"; break;
         case Type::Bool: out += (v.bool_val ? "true" : "false"); break;
@@ -288,7 +303,14 @@ inline void dump_impl(const Value& v, std::string& out, bool pretty, int indent)
     }
 }
 
-inline std::string dump(const Value& v, bool pretty = false) {
+} // namespace
+
+Value parse(const std::string& s) {
+    Parser p(s);
+    return p.parse();
+}
+
+std::string dump(const Value& v, bool pretty) {
     std::string out;
     dump_impl(v, out, pretty, 0);
     return out;
