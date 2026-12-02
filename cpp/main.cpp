@@ -30,6 +30,7 @@ constexpr UINT WM_APP_DONE = WM_APP + 2;
 
 const wchar_t* kAppVersion = L"v1.1.0";
 const wchar_t* kGithubUrl = L"https://github.com/Reggarfgod/rob-run-optimizer";
+const wchar_t* kNoPingUrl = L"https://nopi.ng/reggarf";
 
 enum WidgetId : int {
     W_NONE = 0,
@@ -45,6 +46,7 @@ enum WidgetId : int {
     W_BTN_APPLY,
     W_BTN_REFRESH,
     W_BTN_CLOSE_APPS,
+    W_BTN_NOPING,
     W_DROP_FULLSCREEN,
     W_DROP_VRAM,
     W_FOOT_FAQ,
@@ -358,9 +360,13 @@ void compute_layout(int cw, int ch) {
     float inner_x = pad + 14.0f;
     float inner_w = w - 28.0f;
     float btn_row_y = sys_y + 38.0f;
-    float ref_w = 88.0f;
+    float ref_w = 70.0f;
+    float noping_w = 132.0f;
+    float gap_btn = 8.0f;
+    float close_w = inner_w - ref_w - noping_w - gap_btn * 2.0f;
     st.hit_boxes.push_back({W_BTN_REFRESH, Gdiplus::RectF(inner_x, btn_row_y, ref_w, 36.0f)});
-    st.hit_boxes.push_back({W_BTN_CLOSE_APPS, Gdiplus::RectF(inner_x + ref_w + 10.0f, btn_row_y, inner_w - ref_w - 10.0f, 36.0f)});
+    st.hit_boxes.push_back({W_BTN_CLOSE_APPS, Gdiplus::RectF(inner_x + ref_w + gap_btn, btn_row_y, close_w, 36.0f)});
+    st.hit_boxes.push_back({W_BTN_NOPING, Gdiplus::RectF(inner_x + ref_w + gap_btn + close_w + gap_btn, btn_row_y, noping_w, 36.0f)});
 
     float label_w = 104.0f;
     float drop_w = inner_w - label_w;
@@ -630,7 +636,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     Gdiplus::SolidBrush br_status(gp(ready ? t.status_ok : t.status_warn));
     g.DrawString(st_txt, -1, &f_sec, Gdiplus::RectF(inner_x + inner_w - st_w - 6.0f, sys_y + 12.0f, st_w + 6.0f, 16.0f), &sf_right, &br_status);
 
-    // Refresh & Close Apps row
+    // Refresh, Close Apps & Low Ping (NoPing) row
     Gdiplus::RectF ref_r = find_box(W_BTN_REFRESH);
     fill_round_rect(g, ref_r, 9.0f, gp(st.hover_id == W_BTN_REFRESH ? t.card_alt : t.input_bg));
     stroke_round_rect(g, ref_r, 9.0f, gp(t.border));
@@ -641,6 +647,13 @@ void paint_ui(HDC hdc, int cw, int ch) {
     if (ready) stroke_round_rect(g, close_r, 9.0f, gp(t.border));
     Gdiplus::SolidBrush br_close_fg(gp(ready ? t.text_muted : t.cta_fg));
     g.DrawString(ready ? L"Game & Steam Closed" : L"Close Game & Steam", -1, &f_btn, close_r, &sf_center, &br_close_fg);
+
+    Gdiplus::RectF np_r = find_box(W_BTN_NOPING);
+    bool np_hov = (st.hover_id == W_BTN_NOPING);
+    Gdiplus::SolidBrush br_noping(gp(t.status_ok));
+    fill_round_rect(g, np_r, 9.0f, gp(np_hov ? t.card_alt : t.input_bg));
+    stroke_round_rect(g, np_r, 9.0f, gp(np_hov ? t.status_ok : t.border), np_hov ? 1.3f : 1.0f);
+    g.DrawString(L"NoPing \x00B7 Low Ping", -1, &f_btn, np_r, &sf_center, &br_noping);
 
     // Option dropdown rows
     Gdiplus::RectF d1 = find_box(W_DROP_FULLSCREEN);
@@ -948,6 +961,9 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         run_async("Close Game & Steam", []() { winu::close_game_and_steam(post_log); });
                     }
                 }
+            } else if (hit == W_BTN_NOPING) {
+                append_log_ui("[UI] Opening Low Network Latency (NoPing): https://nopi.ng/reggarf");
+                ShellExecuteW(hwnd, L"open", kNoPingUrl, nullptr, nullptr, SW_SHOWNORMAL);
             } else if (hit == W_FOOT_FAQ) {
                 MessageBoxW(hwnd,
                     L"• 100% Easy Anti-Cheat safe: zero game binaries or ROB RUN_Data files are modified.\n"
