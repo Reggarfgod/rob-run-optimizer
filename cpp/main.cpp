@@ -29,7 +29,7 @@ constexpr UINT WM_APP_LOG = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
 
 const wchar_t* kAppVersion = L"v1.1.0";
-const wchar_t* kGithubUrl = L"https://github.com/Reggarf/rob-run-optimizer";
+const wchar_t* kGithubUrl = L"https://github.com/Reggarfgod/rob-run-optimizer";
 
 enum WidgetId : int {
     W_NONE = 0,

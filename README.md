@@ -1,6 +1,6 @@
 # RobOpt — Universal ROB RUN Max FPS & Low-Latency Optimizer
 
-[![Build Windows Binary](https://github.com/Reggarf/rob-run-optimizer/actions/workflows/build.yml/badge.svg)](https://github.com/Reggarf/rob-run-optimizer/actions/workflows/build.yml)
+[![Build Windows Binary](https://github.com/Reggarfgod/rob-run-optimizer/actions/workflows/build.yml/badge.svg)](https://github.com/Reggarfgod/rob-run-optimizer/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0078D6)
 ![Language](https://img.shields.io/badge/C%2B%2B-17%20%2B%20Win32%2FGDI%2B-f34b7d)
@@ -38,7 +38,7 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
 
 ## Download & Usage (For Players)
 
-1. Download **`RobRunOptimizer.exe`** from your site or [GitHub Releases](https://github.com/Reggarf/rob-run-optimizer/releases).
+1. Download **`RobRunOptimizer.exe`** from your site or [GitHub Releases](https://github.com/Reggarfgod/rob-run-optimizer/releases).
 2. *(Important: Launch **ROB RUN** at least once and close it first so Steam creates your initial settings file.)*
 3. Double-click **`RobRunOptimizer.exe`**.
    > *Windows SmartScreen Note:* Because this is an open-source indie C++ utility without an expensive EV code-signing certificate, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**, or compile directly from the open source code below.
