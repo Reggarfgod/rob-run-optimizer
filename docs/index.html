@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RobOpt — Universal ROB RUN Max FPS &amp; Low-Latency Optimizer</title>
+    <meta
+      name="description"
+      content="Zero-dependency native C++17 FPS, display, and network latency optimizer for ROB RUN and all Windows 10/11 PC games. 100% Easy Anti-Cheat safe with 1-click revert."
+    />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Top Navigation -->
+    <header class="nav" id="top-nav">
+      <div class="nav-inner">
+        <a class="brand" href="#hero">
+          <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="58" height="58" rx="14" fill="#161920" stroke="#3e4454" stroke-width="2.5" />
+            <polygon
+              points="16.6,48.6 16.6,15.4 39.7,15.4 48.0,23.7 39.7,32.0 27.5,32.0 34.6,23.7 25.6,23.7 25.6,44.2"
+              fill="#f5f7fc"
+            />
+            <polygon points="28.8,34.6 39.7,34.6 49.3,49.9 37.8,49.9" fill="url(#navMint)" />
+            <defs>
+              <linearGradient id="navMint" x1="28.8" y1="34.6" x2="49.3" y2="49.9" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#4ADE80" />
+                <stop offset="100%" stop-color="#22D3EE" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <span>ROBOPT</span>
+          <span class="nav-ver">v1.4.0</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#profiles">Profiles</a>
+          <a href="#pipeline">Pipeline</a>
+          <a href="#system-boost">System Boost</a>
+          <a href="#faq">FAQ &amp; Releases</a>
+          <a
+            class="nav-ping"
+            href="https://nopi.ng/reggarf"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Lower game ping with NoPing"
+          >
+            <span class="dot-live"></span> Low Ping
+          </a>
+          <a
+            class="nav-cta"
+            href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
+          >
+            Download .EXE
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Right-edge progress dots -->
+    <aside class="page-dots" aria-label="Section navigation">
+      <a class="page-dot active" href="#hero" data-section="hero" title="Overview"></a>
+      <a class="page-dot" href="#profiles" data-section="profiles" title="Profiles"></a>
+      <a class="page-dot" href="#pipeline" data-section="pipeline" title="How It Works"></a>
+      <a class="page-dot" href="#system-boost" data-section="system-boost" title="System & Net Boost"></a>
+      <a class="page-dot" href="#faq" data-section="faq" title="FAQ & Changelog"></a>
+    </aside>
+
+    <main>
+      <!-- HERO SECTION -->
+      <section class="hero" id="hero">
+        <svg class="hero-watermark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wmBadgeFill" x1="12" y1="4" x2="52" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#111115" stop-opacity="0.92" />
+              <stop offset="55%" stop-color="#030305" stop-opacity="0.72" />
+              <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="wmBadgeStroke" x1="8" y1="3" x2="56" y2="61" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.1" />
+              <stop offset="55%" stop-color="#a1a1aa" stop-opacity="0.045" />
+              <stop offset="100%" stop-color="#08080a" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="wmMonoMain" x1="16" y1="14" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.075" />
+              <stop offset="60%" stop-color="#d4d4d8" stop-opacity="0.035" />
+              <stop offset="100%" stop-color="#08080a" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="wmMonoLeg" x1="28" y1="34" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#e4e4e7" stop-opacity="0.055" />
+              <stop offset="65%" stop-color="#71717a" stop-opacity="0.02" />
+              <stop offset="100%" stop-color="#08080a" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <rect
+            x="3"
+            y="3"
+            width="58"
+            height="58"
+            rx="14"
+            fill="url(#wmBadgeFill)"
+            stroke="url(#wmBadgeStroke)"
+            stroke-width="1.4"
+          />
+          <polygon
+            points="16.6,48.6 16.6,15.4 39.7,15.4 48.0,23.7 39.7,32.0 27.5,32.0 34.6,23.7 25.6,23.7 25.6,44.2"
+            fill="url(#wmMonoMain)"
+          />
+          <polygon points="28.8,34.6 39.7,34.6 49.3,49.9 37.8,49.9" fill="url(#wmMonoLeg)" />
+        </svg>
+
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <div class="eyebrow">WINDOWS 10/11 · NATIVE C++17 · 100% EAC SAFE</div>
+            <h1>
+              MAX FPS.<br />
+              <span class="outline">ZERO BLUR.</span><br />
+              ONE CLICK.
+            </h1>
+            <p class="hero-sub">
+              A tiny standalone C++17 optimizer built for <strong>ROB RUN</strong> and all Windows PC games. Auto-detects
+              any Steam library drive, DXGI GPU VRAM, display Hz, and active network adapter—with full one-click revert.
+            </p>
+
+            <div class="hero-actions">
+              <a
+                class="btn btn-solid"
+                href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
+              >
+                Download v1.4.0 (.exe)
+              </a>
+              <a
+                class="btn btn-ghost"
+                href="https://github.com/Reggarfgod/rob-run-optimizer"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Source on GitHub
+              </a>
+            </div>
+
+            <div class="hero-meta">
+              <span>1.7 MB Single EXE</span>
+              <span>·</span>
+              <span>No Background Service</span>
+              <span>·</span>
+              <span>MIT Open Source</span>
+            </div>
+          </div>
+
+          <!-- Interactive Live App Preview Mockup -->
+          <div class="mock-shell">
+            <div class="mock-window" id="mock-window" data-theme="dark">
+              <div class="mock-titlebar">
+                <div class="mock-title-left">
+                  <svg class="mock-logo-sm" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                    <rect x="3" y="3" width="58" height="58" rx="14" fill="#161920" stroke="#3e4454" stroke-width="2.5" />
+                    <polygon
+                      points="16.6,48.6 16.6,15.4 39.7,15.4 48.0,23.7 39.7,32.0 27.5,32.0 34.6,23.7 25.6,23.7 25.6,44.2"
+                      fill="#f5f7fc"
+                    />
+                    <polygon points="28.8,34.6 39.7,34.6 49.3,49.9 37.8,49.9" fill="#4ADE80" />
+                  </svg>
+                  <span>ROB RUN Optimizer</span>
+                </div>
+                <div class="mock-win-btns" aria-hidden="true">
+                  <span>&#8211;</span>
+                  <span>&#9633;</span>
+                  <span>&times;</span>
+                </div>
+              </div>
+
+              <div class="mock-body">
+                <!-- App Header Card -->
+                <div class="mock-header-card">
+                  <div class="mock-brand">
+                    <span class="mock-wordmark">RobOpt</span>
+                    <span class="mock-ver-pill">v1.4.0</span>
+                  </div>
+                  <div class="mock-header-controls">
+                    <select class="mock-select" id="mock-res" aria-label="Preview Resolution">
+                      <option value="Auto">Auto</option>
+                      <option value="1920x1080">1920x1080</option>
+                      <option value="2560x1440">2560x1440</option>
+                      <option value="3440x1440">3440x1440</option>
+                      <option value="1440x1080">1440x1080</option>
+                    </select>
+                    <button class="mock-theme-btn" id="mock-theme-toggle" type="button">Light</button>
+                  </div>
+                </div>
+
+                <!-- Optimization Profiles -->
+                <div class="mock-sec-title">
+                  <span>OPTIMIZATION PROFILES</span>
+                  <span class="mock-rule"></span>
+                </div>
+
+                <div class="mock-grid-3">
+                  <button class="mock-card active" type="button" data-profile="potato">
+                    <strong>Potato Max FPS</strong>
+                    <span>0.8X · AA OFF · MAX</span>
+                  </button>
+                  <button class="mock-card" type="button" data-profile="quality">
+                    <strong>Max FPS Quality</strong>
+                    <span>1.0X · SMAA · FULL TEX</span>
+                  </button>
+                  <button class="mock-card" type="button" data-profile="competitive">
+                    <strong>Competitive FPS</strong>
+                    <span>1.0X · AA OFF · CLEAR</span>
+                  </button>
+                </div>
+
+                <div class="mock-grid-2">
+                  <button class="mock-card" type="button" data-profile="boost">
+                    <strong>System &amp; Net Boost</strong>
+                    <span>ALL GAMES · CPU · TIMER · NIC</span>
+                  </button>
+                  <button class="mock-card" type="button" data-profile="revert">
+                    <strong>Revert All</strong>
+                    <span>RESTORE · DEFAULTS</span>
+                  </button>
+                </div>
+
+                <!-- Custom Res + Apply -->
+                <div class="mock-sec-title">
+                  <span>CUSTOM RESOLUTION</span>
+                  <span class="mock-rule"></span>
+                </div>
+                <div class="mock-apply-row">
+                  <input
+                    class="mock-input"
+                    id="mock-res-input"
+                    type="text"
+                    value="Auto"
+                    aria-label="Custom Resolution"
+                  />
+                  <button class="mock-apply-btn" id="mock-apply-btn" type="button">Apply</button>
+                </div>
+
+                <!-- System & Latency Panel -->
+                <div class="mock-sys-card">
+                  <div class="mock-sys-top">
+                    <span class="mock-sec-lbl">SYSTEM &amp; LATENCY</span>
+                    <span class="mock-rule"></span>
+                    <span class="mock-ready">READY</span>
+                  </div>
+                  <div class="mock-btn-row">
+                    <button class="mock-sub-btn" id="mock-refresh-btn" type="button">Refresh</button>
+                    <span class="mock-sub-btn muted">Game &amp; Steam Closed</span>
+                    <a
+                      class="mock-sub-btn noping"
+                      href="https://nopi.ng/reggarf"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      NoPing · Low Ping
+                    </a>
+                  </div>
+                  <div class="mock-opt-row">
+                    <label for="mock-fs">Fullscreen</label>
+                    <select class="mock-opt-select" id="mock-fs">
+                      <option value="Exclusive">Exclusive (Low Latency)</option>
+                      <option value="Borderless">Borderless Window</option>
+                    </select>
+                  </div>
+                  <div class="mock-opt-row">
+                    <label for="mock-vram">VRAM Budget</label>
+                    <select class="mock-opt-select" id="mock-vram">
+                      <option value="Auto (DXGI Detected)">Auto (DXGI Detected)</option>
+                      <option value="2048 MB">2048 MB</option>
+                      <option value="3072 MB">3072 MB</option>
+                      <option value="4096 MB">4096 MB</option>
+                    </select>
+                  </div>
+                  <pre class="mock-log" id="mock-log">RobOpt C++ ready. Click a profile and press Apply.
+Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROFILES SECTION -->
+      <section class="section" id="profiles">
+        <div class="container">
+          <div class="section-label">01 · PROFILES &amp; PRESETS</div>
+          <h2 class="section-title">Three tuning presets for every rig.</h2>
+          <p class="section-intro">
+            Every profile leaves <code>ROB RUN.exe</code>, DLLs, and <code>ROB RUN_Data</code> completely untouched. Only
+            official user config fields in <code>settings_steam_4262460_*.dat</code>, Unity Fullscreen registry, and Windows
+            power/GPU rules are tuned.
+          </p>
+
+          <div class="profile-cards">
+            <article class="pcard">
+              <div class="pcard-tag">MAXIMUM FRAMERATE</div>
+              <h3>Potato Max FPS</h3>
+              <p>Strips heavy GPU shaders and lowers internal render scale while maintaining full HUD clarity.</p>
+              <ul class="spec-list">
+                <li><span>Render Scale</span><strong>0.8x</strong></li>
+                <li><span>Anti-Aliasing</span><strong>Disabled</strong></li>
+                <li><span>Texture Mipmap Limit</span><strong>2 (Low VRAM)</strong></li>
+                <li><span>Shadows / HBAO / SSR / HDR</span><strong>Off</strong></li>
+                <li><span>Grass / Water / Culling</span><strong>Minimum / Low</strong></li>
+              </ul>
+            </article>
+
+            <article class="pcard featured">
+              <div class="pcard-tag accent">ZERO QUALITY LOSS</div>
+              <h3>Max FPS Quality</h3>
+              <p>Built for sharp visuals and high FPS—zero blur, native textures, and zero expensive shadow/light waste.</p>
+              <ul class="spec-list">
+                <li><span>Render Scale</span><strong>1.0x Native</strong></li>
+                <li><span>Anti-Aliasing</span><strong>SMAA</strong></li>
+                <li><span>Texture Mipmap Limit</span><strong>0 (Full Res)</strong></li>
+                <li><span>HDR &amp; Anisotropic</span><strong>Preserved</strong></li>
+                <li><span>Shadows / Extra Lights / DOF</span><strong>Off</strong></li>
+              </ul>
+            </article>
+
+            <article class="pcard">
+              <div class="pcard-tag">ESPORTS CLARITY</div>
+              <h3>Competitive FPS</h3>
+              <p>Crisp 1.0x native edges without temporal blur, disabling visual clutter for fast target tracking.</p>
+              <ul class="spec-list">
+                <li><span>Render Scale</span><strong>1.0x Native</strong></li>
+                <li><span>Anti-Aliasing</span><strong>Disabled</strong></li>
+                <li><span>Texture Mipmap Limit</span><strong>0 (Full Res)</strong></li>
+                <li><span>LOD Bias</span><strong>0.8</strong></li>
+                <li><span>Auto-Exposure / Motion Blur</span><strong>Off</strong></li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIPELINE SECTION -->
+      <section class="section alt-bg" id="pipeline">
+        <div class="container">
+          <div class="section-label">02 · ONE-TIME PIPELINE</div>
+          <h2 class="section-title">No background bloat. Ever.</h2>
+          <p class="section-intro">
+            Unlike bloated "game boosters" that sit in your system tray eating RAM, RobOpt applies clean OS &amp; config
+            optimizations once and exits cleanly.
+          </p>
+
+          <div class="steps-grid">
+            <div class="step-card">
+              <div class="step-num">01</div>
+              <h3>Universal Auto-Detect</h3>
+              <p>
+                Reads Steam paths from Windows registry &amp; parses <code>libraryfolders.vdf</code> across any drive.
+                Queries DXGI adapters for exact GPU VRAM and active Ethernet/Wi-Fi interfaces via IPHelper.
+              </p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">02</div>
+              <h3>Snapshot Before Write</h3>
+              <p>
+                Saves your original <code>settings_*.dat</code>, HKCU/HKLM keys, Power Plan AC values, TCP interfaces, and
+                NIC properties in <code>%LocalAppData%\RobOpt\backups</code> before changing a single byte.
+              </p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">03</div>
+              <h3>One-Click Full Revert</h3>
+              <p>
+                Need stock settings back? Select <strong>Revert All</strong> (or run <code>/restore</code>) to restore
+                every config file, registry entry, power plan, and NIC setting cleanly.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SYSTEM & NET BOOST SECTION -->
+      <section class="section" id="system-boost">
+        <div class="container">
+          <div class="section-label">03 · SYSTEM &amp; NET BOOST</div>
+          <h2 class="section-title">Tuned for ROB RUN &amp; all Windows games.</h2>
+          <p class="section-intro">
+            Applying <strong>System &amp; Net Boost</strong> requests a single UAC prompt to configure safe, reversible
+            Windows kernel, GPU, timer, and network latency settings system-wide.
+          </p>
+
+          <div class="boost-grid">
+            <div class="bcard">
+              <div class="bcard-head">
+                <span class="bcard-kicker">SCHEDULER &amp; TIMERS</span>
+                <span class="bcard-code">Win32PrioritySeparation = 0x26</span>
+              </div>
+              <h3>Foreground &amp; Timer Precision</h3>
+              <p>
+                Prioritizes your active game window, enables Windows 11 sub-millisecond timer requests
+                (<code>GlobalTimerResolutionRequests = 1</code>), disables OS CPU Power Throttling, and locks IFEO High
+                CPU/IO priority for <code>ROB RUN.exe</code>.
+              </p>
+            </div>
+
+            <div class="bcard">
+              <div class="bcard-head">
+                <span class="bcard-kicker">DISPLAY &amp; POWER</span>
+                <span class="bcard-code">PowrProf · HAGS · DXGI</span>
+              </div>
+              <h3>Flip-Model FSE &amp; Zero Sleep Drops</h3>
+              <p>
+                Enables Hardware-Accelerated GPU Scheduling (<code>HwSchMode = 2</code>), sets High-Performance GPU
+                preference, configures DXGI FSE flags, and uses native <code>PowrProf.dll</code> to turn off AC USB
+                Selective Suspend &amp; PCIe ASPM with 100% min CPU state.
+              </p>
+            </div>
+
+            <div class="bcard">
+              <div class="bcard-head">
+                <span class="bcard-kicker">TCP &amp; ADAPTER</span>
+                <span class="bcard-code">TcpNoDelay · NIC · QoS</span>
+              </div>
+              <h3>Zero-Throttling Packet Path</h3>
+              <p>
+                Removes the 20% Windows QoS reserve (<code>NonBestEffortLimit = 0</code>), sets MMCSS
+                <code>NetworkThrottlingIndex = 0xFFFFFFFF</code>, disables TCP Nagle &amp; Delayed ACKs, and disables green
+                power-saving flags on your active NIC.
+              </p>
+            </div>
+
+            <div class="bcard partner-card">
+              <div class="bcard-head">
+                <span class="bcard-kicker emerald">ISP ROUTING PARTNER</span>
+                <span class="bcard-code">nopi.ng/reggarf</span>
+              </div>
+              <h3>Lower Network Latency with NoPing</h3>
+              <p>
+                OS TCP tuning can't fix bad ISP routing hops to overseas game servers. Want multi-route packet optimization
+                and lower ping spikes in ROB RUN or competitive shooters?
+              </p>
+              <a
+                class="partner-link"
+                href="https://nopi.ng/reggarf"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Try NoPing Low Ping &rarr;
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ & CHANGELOG SECTION -->
+      <section class="section alt-bg" id="faq">
+        <div class="container two-col">
+          <div>
+            <div class="section-label">04 · FAQ</div>
+            <h2 class="section-title-sm">Common Questions</h2>
+            <div class="faq-list" id="faq-list">
+              <div class="faq-item open">
+                <button class="faq-q" type="button">
+                  <span>Is RobOpt safe with Easy Anti-Cheat (EAC)?</span>
+                  <span class="faq-plus">+</span>
+                </button>
+                <div class="faq-a">
+                  Yes, 100%. Zero game executables, DLLs, or <code>ROB RUN_Data</code> files are modified, and nothing runs
+                  in memory while you play.
+                </div>
+              </div>
+              <div class="faq-item">
+                <button class="faq-q" type="button">
+                  <span>Why does Windows show SmartScreen on first launch?</span>
+                  <span class="faq-plus">+</span>
+                </button>
+                <div class="faq-a">
+                  Because RobOpt is an open-source C++ utility without an expensive EV code-signing certificate. Click
+                  <strong>More info &rarr; Run anyway</strong>, or compile directly from the open source code on GitHub.
+                </div>
+              </div>
+              <div class="faq-item">
+                <button class="faq-q" type="button">
+                  <span>Will these settings harm my CPU, GPU, or SSD?</span>
+                  <span class="faq-plus">+</span>
+                </button>
+                <div class="faq-a">
+                  No. RobOpt never overclocks or changes voltages—it only uses official Windows gaming, power-management,
+                  and adapter flags within safe stock thermal limits.
+                </div>
+              </div>
+              <div class="faq-item">
+                <button class="faq-q" type="button">
+                  <span>Can I use this on laptops with Modern Standby (S0)?</span>
+                  <span class="faq-plus">+</span>
+                </button>
+                <div class="faq-a">
+                  Yes! If Windows 11 hides legacy High Performance plans on Modern Standby laptops, RobOpt safely tunes your
+                  active AC power scheme via <code>PowrProf.dll</code> instead.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">RELEASES · CHANGELOG</div>
+            <h2 class="section-title-sm">Version History</h2>
+            <div class="changelog-list">
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.4.0</span>
+                  <span class="cl-badge">LATEST</span>
+                  <span class="cl-date">Modular C++17</span>
+                </div>
+                <ul>
+                  <li>Refactored entire engine &amp; UI into clean multi-file <code>src/</code> architecture.</li>
+                  <li>Embedded native Windows <code>VS_VERSION_INFO</code> metadata (<code>1.4.0.0</code>).</li>
+                  <li>Updated CMake + GitHub Actions CI static MinGW-w64 release pipeline.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.3.0</span>
+                  <span class="cl-date">All-Games Boost</span>
+                </div>
+                <ul>
+                  <li>Added <code>PowrProf.dll</code> AC USB Selective Suspend, PCIe ASPM &amp; 100% min CPU tuning.</li>
+                  <li>Added DXGI FSE flip-model flags, <code>Win32PrioritySeparation = 0x26</code> &amp; sub-ms timers.</li>
+                  <li>Expanded NIC zero-throttling properties &amp; background UWP app disable toggle.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.2.0</span>
+                  <span class="cl-date">Full Quality</span>
+                </div>
+                <ul>
+                  <li>Added <strong>Max FPS Quality</strong> preset (1.0x render scale, SMAA, full textures).</li>
+                  <li>Added direct <strong>NoPing · Low Ping</strong> shortcut in System &amp; Latency controls.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.1.0</span>
+                  <span class="cl-date">Initial C++ Release</span>
+                </div>
+                <ul>
+                  <li>Zero-dependency native Win32/GDI+ GUI replacing scripts, universal auto-detection &amp; full revert.</li>
+                </ul>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-left">
+          <span class="footer-brand">ROBOPT</span>
+          <span>MIT License &copy; 2026 Reggarfgod</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Reggarfgod/rob-run-optimizer" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Reggarfgod/rob-run-optimizer/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://nopi.ng/reggarf" target="_blank" rel="noopener noreferrer">NoPing Partner</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>
