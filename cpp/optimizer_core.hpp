@@ -18,9 +18,12 @@ inline const wchar_t* kGpuPrefRegPath = L"Software\\Microsoft\\DirectX\\UserGpuP
 inline const wchar_t* kGameBarRegPath = L"Software\\Microsoft\\GameBar";
 inline const wchar_t* kGameDvrRegPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR";
 inline const wchar_t* kGameCfgStorePath = L"System\\GameConfigStore";
+inline const wchar_t* kBgAppsRegPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications";
 inline const wchar_t* kAppCompatLayersPath = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
 inline const wchar_t* kIfeoBasePath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\ROB RUN.exe";
 inline const wchar_t* kIfeoPerfPath = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\ROB RUN.exe\\PerfOptions";
+inline const wchar_t* kPriorityCtrlPath = L"SYSTEM\\CurrentControlSet\\Control\\PriorityControl";
+inline const wchar_t* kKernelSessPath = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel";
 inline const wchar_t* kGpuSchedPath = L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
 inline const wchar_t* kPowerThrotPath = L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling";
 inline const wchar_t* kPschedPolicyPath = L"SOFTWARE\\Policies\\Microsoft\\Windows\\Psched";
@@ -54,6 +57,34 @@ inline std::string get_active_power_plan_guid() {
         return res;
     }
     return "";
+}
+
+inline bool read_power_ac_index(const GUID& scheme, const GUID& sub, const GUID& setting, DWORD& out) {
+    return PowerReadACValueIndex(nullptr, &scheme, &sub, &setting, &out) == ERROR_SUCCESS;
+}
+
+inline void tune_active_power_ac_subsettings(const LogFn& log) {
+    GUID* pActive = nullptr;
+    if (PowerGetActiveScheme(nullptr, &pActive) != ERROR_SUCCESS || !pActive) return;
+    GUID sub_proc{}, set_minproc{};
+    GUID sub_pcie{}, set_aspm{};
+    GUID sub_usb{}, set_usbsus{};
+    str_to_guid("54533251-82be-4824-96c1-47b60b740d00", sub_proc);
+    str_to_guid("893dee8e-2bef-41e0-89c6-b55d0929964c", set_minproc);
+    str_to_guid("501a4d13-42af-4429-9fd1-a8218c268e20", sub_pcie);
+    str_to_guid("ee12f906-d277-404b-b6da-e5fa1a576df5", set_aspm);
+    str_to_guid("2a737441-1930-4402-8d77-b2bebba308a3", sub_usb);
+    str_to_guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226", set_usbsus);
+
+    int tuned = 0;
+    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_minproc, 100) == ERROR_SUCCESS) ++tuned;
+    if (PowerWriteACValueIndex(nullptr, pActive, &sub_pcie, &set_aspm, 0) == ERROR_SUCCESS) ++tuned;
+    if (PowerWriteACValueIndex(nullptr, pActive, &sub_usb, &set_usbsus, 0) == ERROR_SUCCESS) ++tuned;
+    if (tuned > 0) {
+        PowerSetActiveScheme(nullptr, pActive);
+        log("[ROB-OPT] OK: Disabled AC USB selective suspend & PCIe ASPM, set 100% min CPU state.");
+    }
+    LocalFree(pActive);
 }
 
 inline void activate_high_perf_power_plan(const LogFn& log) {
@@ -166,6 +197,27 @@ inline void save_initial_user_state(const fs::path& backup_dir, const fs::path& 
     st.set("PrevAppCaptureEnabled", read_dw(HKEY_CURRENT_USER, kGameDvrRegPath, L"AppCaptureEnabled"));
     st.set("PrevHistoricalCaptureEnabled", read_dw(HKEY_CURRENT_USER, kGameDvrRegPath, L"HistoricalCaptureEnabled"));
     st.set("PrevGameDvrEnabled", read_dw(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_Enabled"));
+    st.set("PrevFseBehaviorMode", read_dw(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_FSEBehaviorMode"));
+    st.set("PrevHonorFseBehaviorMode", read_dw(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode"));
+    st.set("PrevDxgiHonorFse", read_dw(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible"));
+    st.set("PrevEfseFlags", read_dw(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags"));
+    st.set("PrevBgAppsDisabled", read_dw(HKEY_CURRENT_USER, kBgAppsRegPath, L"GlobalUserDisabled"));
+    {
+        GUID active_g{};
+        if (!pp.empty() && str_to_guid(pp, active_g)) {
+            GUID sub_proc{}, set_minproc{}, sub_pcie{}, set_aspm{}, sub_usb{}, set_usbsus{};
+            str_to_guid("54533251-82be-4824-96c1-47b60b740d00", sub_proc);
+            str_to_guid("893dee8e-2bef-41e0-89c6-b55d0929964c", set_minproc);
+            str_to_guid("501a4d13-42af-4429-9fd1-a8218c268e20", sub_pcie);
+            str_to_guid("ee12f906-d277-404b-b6da-e5fa1a576df5", set_aspm);
+            str_to_guid("2a737441-1930-4402-8d77-b2bebba308a3", sub_usb);
+            str_to_guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226", set_usbsus);
+            DWORD val = 0;
+            st.set("PrevAcMinProc", read_power_ac_index(active_g, sub_proc, set_minproc, val) ? j::Value::make_int(val) : j::Value::make_null());
+            st.set("PrevAcPcieAspm", read_power_ac_index(active_g, sub_pcie, set_aspm, val) ? j::Value::make_int(val) : j::Value::make_null());
+            st.set("PrevAcUsbSuspend", read_power_ac_index(active_g, sub_usb, set_usbsus, val) ? j::Value::make_int(val) : j::Value::make_null());
+        }
+    }
     if (!game_exe.empty() && winu::reg_read_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(), tmp)) {
         st.set("PrevGameAppCompat", j::Value::make_string(winu::wide_to_utf8(tmp)));
     } else {
@@ -378,6 +430,7 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
 
     save_initial_user_state(backup_dir, game_exe, eac_exe);
     activate_high_perf_power_plan(log);
+    tune_active_power_ac_subsettings(log);
 
     // GPU Preference (GpuPreference=2; without forcing SwapEffectUpgradeEnable=1)
     std::error_code ec;
@@ -397,6 +450,11 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameDvrRegPath, L"AppCaptureEnabled", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameDvrRegPath, L"HistoricalCaptureEnabled", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_Enabled", 0);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_FSEBehaviorMode", 2);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode", 1);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible", 1);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags", 0);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kBgAppsRegPath, L"GlobalUserDisabled", 1);
     if (!game_exe.empty() && fs::exists(game_exe, ec)) {
         if (opts.exclusive_fullscreen) {
             winu::reg_write_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(), L"~ DISABLEDXMAXIMIZEDWINDOWEDMODE");
@@ -404,7 +462,7 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
             winu::reg_delete_value(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring());
         }
     }
-    log("[ROB-OPT] OK: Enabled Game Mode, disabled Game DVR capture & configured Fullscreen Optimizations.");
+    log("[ROB-OPT] OK: Enabled Game Mode, FSE flip-model flags & disabled Game DVR + background UWP apps.");
 
     bool rob_running = winu::is_process_running(L"rob run.exe");
     bool steam_running = winu::is_process_running(L"steam.exe");
@@ -591,6 +649,10 @@ inline void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& 
         snap.set("Games_Priority", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Priority", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("Games_SchedulingCategory", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Scheduling Category", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
         snap.set("Games_SfioPriority", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
+        snap.set("Games_BackgroundOnly", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
+        snap.set("Games_ClockRate", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", d) ? j::Value::make_int(d) : j::Value::make_null());
+        snap.set("Win32PrioritySeparation", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", d) ? j::Value::make_int(d) : j::Value::make_null());
+        snap.set("GlobalTimerResolutionRequests", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("PowerThrottlingOff", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("NonBestEffortLimit", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit", d) ? j::Value::make_int(d) : j::Value::make_null());
         winu::write_file_bytes(admin_bak, j::dump(snap, true));
@@ -616,13 +678,17 @@ inline void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& 
         winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Priority", 6);
         winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Scheduling Category", L"High");
         winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", L"High");
+        winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", L"False");
+        winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", 10000);
     }
     log("[ROB-ADMIN] OK: Optimized MMCSS Games priority & disabled Windows network throttling.");
 
-    // 3b. Disable Windows Power Throttling (prevents P/E-core & background worker throttling) + QoS bandwidth reserve
+    // 3b. Global All-Games Kernel Boost: Foreground priority (0x26), Win11 sub-ms timers, no CPU power throttling & no QoS cap
+    winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", 0x26);
+    winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", 1);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", 1);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit", 0);
-    log("[ROB-ADMIN] OK: Disabled Windows Power Throttling & QoS 20% bandwidth cap.");
+    log("[ROB-ADMIN] OK: Enabled global foreground scheduler (0x26), sub-ms timer precision, disabled CPU power throttling & QoS cap.");
 
     // 4. TCP/IP Nagle & Delayed ACKs
     auto active_guids = get_active_physical_if_guids();
@@ -683,8 +749,12 @@ inline void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& 
     // 5. Network Adapter Hardware Latency Properties
     const std::vector<std::pair<std::wstring, std::wstring>> nic_targets = {
         {L"*EEE", L"0"},
+        {L"AdvancedEEE", L"0"},
+        {L"EEELinkAdvertisement", L"0"},
         {L"EnableGreenEthernet", L"0"},
         {L"PowerSavingMode", L"0"},
+        {L"*NicAutoPowerSaver", L"0"},
+        {L"*IdleInS0ix", L"0"},
         {L"GigaLite", L"0"},
         {L"*InterruptModeration", L"0"},
         {L"*FlowControl", L"0"},
@@ -744,24 +814,27 @@ inline void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& 
                 }
             }
 
-            std::wstring tx_cur;
-            if (winu::reg_read_string(HKEY_LOCAL_MACHINE, subkey, L"*TransmitBuffers", tx_cur)) {
-                try {
-                    int tx_val = std::stoi(tx_cur);
-                    if (tx_val < 512) {
-                        std::string sk_u = winu::wide_to_utf8(subkey);
-                        if (!has_nic_backup(sk_u, "*TransmitBuffers")) {
-                            j::Value item = j::Value::make_object();
-                            item.set("SubKey", j::Value::make_string(sk_u));
-                            item.set("Name", j::Value::make_string("*TransmitBuffers"));
-                            item.set("Value", j::Value::make_string(winu::wide_to_utf8(tx_cur)));
-                            nic_bak.arr_val.push_back(std::move(item));
-                        }
+            for (const wchar_t* buf_name : {L"*TransmitBuffers", L"*ReceiveBuffers"}) {
+                std::wstring b_cur;
+                if (winu::reg_read_string(HKEY_LOCAL_MACHINE, subkey, buf_name, b_cur)) {
+                    try {
+                        int b_val = std::stoi(b_cur);
+                        if (b_val < 512) {
+                            std::string sk_u = winu::wide_to_utf8(subkey);
+                            std::string nm_u = winu::wide_to_utf8(buf_name);
+                            if (!has_nic_backup(sk_u, nm_u)) {
+                                j::Value item = j::Value::make_object();
+                                item.set("SubKey", j::Value::make_string(sk_u));
+                                item.set("Name", j::Value::make_string(nm_u));
+                                item.set("Value", j::Value::make_string(winu::wide_to_utf8(b_cur)));
+                                nic_bak.arr_val.push_back(std::move(item));
+                            }
 
-                        winu::reg_write_string(HKEY_LOCAL_MACHINE, subkey, L"*TransmitBuffers", L"512");
-                        changed_guids.insert(inst_low);
-                    }
-                } catch (...) { }
+                            winu::reg_write_string(HKEY_LOCAL_MACHINE, subkey, buf_name, L"512");
+                            changed_guids.insert(inst_low);
+                        }
+                    } catch (...) { }
+                }
             }
         }
         RegCloseKey(hNetCls);
@@ -813,6 +886,19 @@ inline void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn
                 if (const j::Value* v = b.get("Games_SfioPriority")) {
                     if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", winu::utf8_to_wide(v->str_val));
                 }
+                if (const j::Value* v = b.get("Games_BackgroundOnly")) {
+                    if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", winu::utf8_to_wide(v->str_val));
+                }
+                if (const j::Value* v = b.get("Games_ClockRate")) {
+                    if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", static_cast<DWORD>(v->int_val));
+                }
+            }
+            if (const j::Value* v = b.get("Win32PrioritySeparation")) {
+                if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("GlobalTimerResolutionRequests")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", static_cast<DWORD>(v->int_val));
             }
             if (const j::Value* v = b.get("PowerThrottlingOff")) {
                 if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff");
@@ -998,6 +1084,17 @@ inline void restore_all(const fs::path& backup_root, const LogFn& log) {
                 if (v->type == j::Type::String && str_to_guid(v->str_val, g)) {
                     PowerSetActiveScheme(nullptr, &g);
                     log("[ROB-OPT] OK: Restored power plan (" + v->str_val + ").");
+                    GUID sub_proc{}, set_minproc{}, sub_pcie{}, set_aspm{}, sub_usb{}, set_usbsus{};
+                    str_to_guid("54533251-82be-4824-96c1-47b60b740d00", sub_proc);
+                    str_to_guid("893dee8e-2bef-41e0-89c6-b55d0929964c", set_minproc);
+                    str_to_guid("501a4d13-42af-4429-9fd1-a8218c268e20", sub_pcie);
+                    str_to_guid("ee12f906-d277-404b-b6da-e5fa1a576df5", set_aspm);
+                    str_to_guid("2a737441-1930-4402-8d77-b2bebba308a3", sub_usb);
+                    str_to_guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226", set_usbsus);
+                    if (const j::Value* mv = st.get("PrevAcMinProc")) if (mv->type == j::Type::Number) PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_minproc, static_cast<DWORD>(mv->int_val));
+                    if (const j::Value* pv = st.get("PrevAcPcieAspm")) if (pv->type == j::Type::Number) PowerWriteACValueIndex(nullptr, &g, &sub_pcie, &set_aspm, static_cast<DWORD>(pv->int_val));
+                    if (const j::Value* uv = st.get("PrevAcUsbSuspend")) if (uv->type == j::Type::Number) PowerWriteACValueIndex(nullptr, &g, &sub_usb, &set_usbsus, static_cast<DWORD>(uv->int_val));
+                    PowerSetActiveScheme(nullptr, &g);
                 }
             }
 
@@ -1030,6 +1127,11 @@ inline void restore_all(const fs::path& backup_root, const LogFn& log) {
             restore_dw_reg(kGameDvrRegPath, L"AppCaptureEnabled", st.get("PrevAppCaptureEnabled"));
             restore_dw_reg(kGameDvrRegPath, L"HistoricalCaptureEnabled", st.get("PrevHistoricalCaptureEnabled"));
             restore_dw_reg(kGameCfgStorePath, L"GameDVR_Enabled", st.get("PrevGameDvrEnabled"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_FSEBehaviorMode", st.get("PrevFseBehaviorMode"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode", st.get("PrevHonorFseBehaviorMode"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible", st.get("PrevDxgiHonorFse"));
+            restore_dw_reg(kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags", st.get("PrevEfseFlags"));
+            restore_dw_reg(kBgAppsRegPath, L"GlobalUserDisabled", st.get("PrevBgAppsDisabled"));
             log("[ROB-OPT] OK: Reverted Windows Game Mode, Game Bar & Game DVR registry.");
 
             if (const j::Value* ue = st.get("UnityRegExisted")) {

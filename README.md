@@ -26,12 +26,12 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
 - **Display & Windows Game Optimizations:**
   - **Exclusive Fullscreen (`0`)** or **Borderless Window (`1`)** + per-app Fullscreen Optimizations flag (`DISABLEDXMAXIMIZEDWINDOWEDMODE` for `ROB RUN.exe` only when Exclusive is selected).
   - Assigns High-Performance GPU (`UserGpuPreferences`: `GpuPreference=2;`) for `ROB RUN.exe` and `start_protected_game.exe`.
-  - Enables **Windows Game Mode** and disables **Windows Game DVR / Background Recording** (`AppCaptureEnabled=0`, `GameDVR_Enabled=0`) and Game Bar startup popups.
-  - Activates **Ultimate / High Performance** power plan (gracefully handles Windows 11 Modern Standby `S0` laptops).
+  - Enables **Windows Game Mode**, configures DXGI Flip-Model / FSE behavior (`GameDVR_FSEBehaviorMode=2`, `GameDVR_HonorUserFSEBehaviorMode=1`, `GameDVR_DXGIHonorFSEWindowsCompatible=1`), disables **Windows Game DVR** (`AppCaptureEnabled=0`, `GameDVR_Enabled=0`) & background UWP apps (`GlobalUserDisabled=1`).
+  - Activates **Ultimate / High Performance** power plan (gracefully handles Windows 11 Modern Standby `S0` laptops) and tunes AC power sub-settings via `PowrProf.dll` (**USB Selective Suspend = Off**, **PCIe Link State ASPM = Off**, **CPU Min State = 100%**).
   - Cleans up any legacy per-launch hooks from Steam `localconfig.vdf`.
-- **Network & System Latency Tweaks (Admin UAC):**
-  - **CPU & GPU Scheduling:** Enables Hardware-Accelerated GPU Scheduling (`HwSchMode=2`), disables **Windows Power Throttling** (`PowerThrottlingOff=1`, prevents P/E-core throttling of Unity worker jobs), removes the **20% QoS packet reserve** (`NonBestEffortLimit=0`), optimizes MMCSS `Games` priority, and sets kernel IFEO `High` CPU & I/O priority (`CpuPriorityClass=3`, `IoPriority=3`) for `ROB RUN.exe`.
-  - **TCP/IP & NIC Tuning:** Disables TCP Nagle & Delayed ACKs (`TcpAckFrequency=1`, `TCPNoDelay=1`, `TcpDelAckTicks=0`), tunes `netsh int tcp` global parameters (backed up before change), and applies zero-throttling NIC properties (`*EEE`, `EnableGreenEthernet`, `PowerSavingMode`, `GigaLite`, `*InterruptModeration`, `*FlowControl`, `*LsoV2IPv4/6`, `*TransmitBuffers >= 512`) on active Ethernet/Wi-Fi adapters via `SetupAPI` & `IPHelper`.
+- **System & Net Boost (Global for ROB RUN + ALL Games, Admin UAC):**
+  - **Global CPU, Timer & GPU Scheduling:** Sets foreground scheduler boost (`Win32PrioritySeparation=0x26`), enables **Windows 11 Sub-ms Timer Precision** (`GlobalTimerResolutionRequests=1`), enables Hardware-Accelerated GPU Scheduling (`HwSchMode=2`), disables **Windows Power Throttling** (`PowerThrottlingOff=1`), removes the **20% QoS packet reserve** (`NonBestEffortLimit=0`), optimizes MMCSS `Games` (`GPU Priority=8`, `Priority=6`, `Clock Rate=10000`, `Background Only=False`), and sets kernel IFEO `High` CPU & I/O priority for `ROB RUN.exe`.
+  - **TCP/IP & NIC Tuning:** Disables TCP Nagle & Delayed ACKs (`TcpAckFrequency=1`, `TCPNoDelay=1`, `TcpDelAckTicks=0`), tunes `netsh int tcp` global parameters (backed up before change), and applies zero-throttling NIC properties (`*EEE`, `AdvancedEEE`, `EEELinkAdvertisement`, `EnableGreenEthernet`, `PowerSavingMode`, `*NicAutoPowerSaver`, `*IdleInS0ix`, `GigaLite`, `*InterruptModeration`, `*FlowControl`, `*LsoV2IPv4/6`, `*TransmitBuffers` / `*ReceiveBuffers >= 512`) on active Ethernet/Wi-Fi adapters via `SetupAPI` & `IPHelper`.
 - **Full One-Click Revert (`Revert All`):**
   - Restores every game config `.dat`, Steam VDF, power plan, Windows GPU/GameDVR/AppCompat/Unity registry entry, `netsh` TCP config, NIC driver properties, Power Throttling, QoS, and IFEO key cleanly.
 
@@ -45,7 +45,7 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
    > *Windows SmartScreen Note:* Because this is an open-source indie C++ utility without an expensive EV code-signing certificate, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**, or compile directly from the open source code below.
 4. Click **Close Game & Steam** if either is running (`STATUS` turns green **`READY`**).
 5. Choose **Potato Max FPS** (absolute max FPS), **Max FPS Quality** (high FPS with zero quality/blur loss), or **Competitive FPS** and click **Apply**.
-6. *(Optional)* Select **Network Latency** and click **Apply** (accept the UAC prompt) for system/NIC latency tweaks.
+6. *(Optional)* Select **System & Net Boost** and click **Apply** (accept the UAC prompt) for global CPU/timer/GPU/NIC tweaks across ROB RUN and all games.
 7. Launch ROB RUN normally from Steam — nothing runs in the background!
 8. To undo everything at any time, select **Revert All → Apply** (or click **Revert** in the footer).
 

@@ -28,7 +28,7 @@ namespace {
 constexpr UINT WM_APP_LOG = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
 
-const wchar_t* kAppVersion = L"v1.2.0";
+const wchar_t* kAppVersion = L"v1.3.0";
 const wchar_t* kGithubUrl = L"https://github.com/Reggarfgod/rob-run-optimizer";
 const wchar_t* kNoPingUrl = L"https://nopi.ng/reggarf";
 
@@ -593,7 +593,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
         {W_CARD_POTATO, L"Potato Max FPS", L"0.8X \x00B7 AA OFF \x00B7 MAX", true},
         {W_CARD_FULL_QUALITY, L"Max FPS Quality", L"1.0X \x00B7 SMAA \x00B7 FULL TEX", true},
         {W_CARD_COMP, L"Competitive FPS", L"1.0X \x00B7 AA OFF \x00B7 CLEAR", true},
-        {W_CARD_LATENCY, L"Network Latency", L"NIC \x00B7 TCP NODELAY \x00B7 UAC", false},
+        {W_CARD_LATENCY, L"System & Net Boost", L"ALL GAMES \x00B7 CPU \x00B7 TIMER \x00B7 NIC", false},
         {W_CARD_REVERT, L"Revert All", L"RESTORE \x00B7 DEFAULTS", false}
     };
     for (const auto& c : cards) {
@@ -986,7 +986,8 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (hit == W_FOOT_FAQ) {
                 MessageBoxW(hwnd,
                     L"• 100% Easy Anti-Cheat safe: zero game binaries or ROB RUN_Data files are modified.\n"
-                    L"• Universal PC support: works on any Windows 10/11 PC, NVIDIA/AMD/Intel GPU, any Steam library drive, and any monitor.\n"
+                    L"• ROB RUN + All Games: 'System & Net Boost' tunes CPU scheduling (0x26), sub-ms timers, GPU HAGS, MMCSS, QoS, Power Throttling & NIC globally for every game.\n"
+                    L"• Universal PC support: any Windows 10/11 PC, NVIDIA/AMD/Intel GPU, any Steam library drive, and any monitor.\n"
                     L"• One-time setup: nothing runs in the background or on every Steam launch.\n"
                     L"• Backups are saved safely so 'Revert All' restores every setting cleanly.\n"
                     L"• Tip: If turning camera causes FPS drops, set mouse polling rate to 1000 Hz or 500 Hz and set GPU Low Latency Mode = Ultra / Anti-Lag.",
