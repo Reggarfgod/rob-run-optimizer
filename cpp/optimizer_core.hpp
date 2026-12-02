@@ -11,7 +11,7 @@ namespace robopt {
 namespace j = json_mini;
 using LogFn = winu::LogFn;
 
-enum class Profile { Potato, Competitive };
+enum class Profile { Potato, FullQuality, Competitive };
 
 inline const wchar_t* kUnityRegPath = L"Software\\Kefir\\ROB RUN";
 inline const wchar_t* kGpuPrefRegPath = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
@@ -105,6 +105,11 @@ inline void activate_high_perf_power_plan(const LogFn& log) {
 inline int recommended_texture_budget_mb(Profile prof, int vram_mb) {
     if (prof == Profile::Potato) {
         if (vram_mb >= 6000) return 2048;
+        if (vram_mb >= 3500) return 1024;
+        return 512;
+    } else if (prof == Profile::FullQuality) {
+        if (vram_mb >= 8000) return 3072;
+        if (vram_mb >= 5500) return 2048;
         if (vram_mb >= 3500) return 1024;
         return 512;
     } else {
@@ -426,7 +431,9 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
             log("[ROB-OPT] WARNING: No settings_steam_4262460_*.dat found. Launch the game once first.");
         }
         int budget_mb = (opts.vram_budget_override_mb > 0) ? opts.vram_budget_override_mb : recommended_texture_budget_mb(prof, vram_mb);
-        std::string prof_name = (prof == Profile::Potato) ? "Potato" : "Competitive";
+        std::string prof_name = (prof == Profile::Potato) ? "Potato"
+                              : (prof == Profile::FullQuality) ? "Max FPS (Full Quality)"
+                              : "Competitive";
 
         for (const auto& df : dat_files) {
             std::string raw;
@@ -434,12 +441,14 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
             try {
                 j::Value cfg = j::parse(raw);
                 cfg.set("setting_quality", j::Value::make_string("custom"));
-                cfg.set("anti_aliasing_mode_id_setting", j::Value::make_string("disabled"));
+                cfg.set("anti_aliasing_mode_id_setting", j::Value::make_string(prof == Profile::FullQuality ? "smaa" : "disabled"));
                 cfg.set("cast_shadow_setting", j::Value::make_string("disabled"));
                 cfg.set("additional_lights_setting", j::Value::make_bool(false));
                 cfg.set("additional_cast_lights_setting", j::Value::make_bool(false));
                 cfg.set("depth_of_field", j::Value::make_bool(false));
-                cfg.set("hdr_setting", j::Value::make_bool(false));
+                if (prof != Profile::FullQuality) {
+                    cfg.set("hdr_setting", j::Value::make_bool(false));
+                }
                 cfg.set("hbao_setting", j::Value::make_bool(false));
                 cfg.set("screen_space_reflections_setting", j::Value::make_bool(false));
                 cfg.set("auto_exposure_setting", j::Value::make_bool(false));
@@ -448,7 +457,9 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
                 cfg.set("grass_vibile_distance_factor_setting", j::Value::make_string("low"));
                 cfg.set("settings_water", j::Value::make_string("minimum"));
                 cfg.set("renderers_culling_preset_id_setting", j::Value::make_string("low"));
-                cfg.set("anisotropic_filtering", j::Value::make_int(0));
+                if (prof != Profile::FullQuality) {
+                    cfg.set("anisotropic_filtering", j::Value::make_int(0));
+                }
                 cfg.set("fullscreen_setting", j::Value::make_bool(true));
                 cfg.set("resolution_setting", j::Value::make_string(res_text));
                 cfg.set("streaming_mipmaps_memory_budget_v2", j::Value::make_int(budget_mb));
@@ -463,6 +474,10 @@ inline void apply_user_optimization(const UserOptions& opts, const fs::path& bac
                     cfg.set("render_scale_setting", j::Value::make_double(0.8));
                     cfg.set("lod_bias_setting", j::Value::make_double(0.6));
                     cfg.set("global_texture_mipmap_limit", j::Value::make_int(2));
+                } else if (prof == Profile::FullQuality) {
+                    cfg.set("render_scale_setting", j::Value::make_double(1.0));
+                    cfg.set("lod_bias_setting", j::Value::make_double(1.0));
+                    cfg.set("global_texture_mipmap_limit", j::Value::make_int(0));
                 } else {
                     cfg.set("render_scale_setting", j::Value::make_double(1.0));
                     cfg.set("lod_bias_setting", j::Value::make_double(0.8));

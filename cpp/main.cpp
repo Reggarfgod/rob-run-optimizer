@@ -28,7 +28,7 @@ namespace {
 constexpr UINT WM_APP_LOG = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
 
-const wchar_t* kAppVersion = L"v1.1.0";
+const wchar_t* kAppVersion = L"v1.2.0";
 const wchar_t* kGithubUrl = L"https://github.com/Reggarfgod/rob-run-optimizer";
 const wchar_t* kNoPingUrl = L"https://nopi.ng/reggarf";
 
@@ -40,6 +40,7 @@ enum WidgetId : int {
     W_HEADER_RES,
     W_HEADER_THEME,
     W_CARD_POTATO,
+    W_CARD_FULL_QUALITY,
     W_CARD_COMP,
     W_CARD_LATENCY,
     W_CARD_REVERT,
@@ -281,6 +282,15 @@ void execute_selected_action() {
             opts.vram_budget_override_mb = vram;
             robopt::apply_user_optimization(opts, st.backup_root, post_log);
         });
+    } else if (st.selected_card == W_CARD_FULL_QUALITY) {
+        run_async("Apply Max FPS (Full Quality)", [res_txt, excl, vram]() {
+            robopt::UserOptions opts;
+            opts.profile = robopt::Profile::FullQuality;
+            opts.custom_resolution = res_txt;
+            opts.exclusive_fullscreen = excl;
+            opts.vram_budget_override_mb = vram;
+            robopt::apply_user_optimization(opts, st.backup_root, post_log);
+        });
     } else if (st.selected_card == W_CARD_COMP) {
         run_async("Apply Competitive Max FPS", [res_txt, excl, vram]() {
             robopt::UserOptions opts;
@@ -332,15 +342,19 @@ void compute_layout(int cw, int ch) {
     st.hit_boxes.push_back({W_HEADER_RES, Gdiplus::RectF(pad + w - theme_w - res_w - 20.0f, hdr_y + 11.0f, res_w, 30.0f)});
 
     // Section 1: 2x2 profile cards
+    // Row 1: 3 FPS profiles, Row 2: Latency & Revert
     float sec1_y = hdr_y + hdr_h + 16.0f;
     float card_y0 = sec1_y + 22.0f;
+    float gap3 = 8.0f;
     float gap = 10.0f;
-    float card_w = (w - gap) / 2.0f;
+    float card3_w = (w - gap3 * 2.0f) / 3.0f;
+    float card2_w = (w - gap) / 2.0f;
     float card_h = 62.0f;
-    st.hit_boxes.push_back({W_CARD_POTATO, Gdiplus::RectF(pad, card_y0, card_w, card_h)});
-    st.hit_boxes.push_back({W_CARD_COMP, Gdiplus::RectF(pad + card_w + gap, card_y0, card_w, card_h)});
-    st.hit_boxes.push_back({W_CARD_LATENCY, Gdiplus::RectF(pad, card_y0 + card_h + gap, card_w, card_h)});
-    st.hit_boxes.push_back({W_CARD_REVERT, Gdiplus::RectF(pad + card_w + gap, card_y0 + card_h + gap, card_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_POTATO, Gdiplus::RectF(pad, card_y0, card3_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_FULL_QUALITY, Gdiplus::RectF(pad + card3_w + gap3, card_y0, card3_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_COMP, Gdiplus::RectF(pad + (card3_w + gap3) * 2.0f, card_y0, card3_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_LATENCY, Gdiplus::RectF(pad, card_y0 + card_h + gap, card2_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_REVERT, Gdiplus::RectF(pad + card2_w + gap, card_y0 + card_h + gap, card2_w, card_h)});
 
     // Section 2: Custom resolution + Apply
     float sec2_y = card_y0 + (card_h * 2.0f + gap) + 18.0f;
@@ -484,6 +498,8 @@ void paint_ui(HDC hdc, int cw, int ch) {
     Gdiplus::Font f_sec(&ff, 10.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font f_card_t(&ff, 14.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font f_card_s(&ff, 10.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+    Gdiplus::Font f_card3_t(&ff, 13.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font f_card3_s(&ff, 9.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font f_btn(&ff, 12.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font f_ui(&ff, 12.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
@@ -572,12 +588,13 @@ void paint_ui(HDC hdc, int cw, int ch) {
         if (line_x < pad + w) g.DrawLine(&div_pen, line_x, sec1_y + 8.0f, pad + w, sec1_y + 8.0f);
     }
 
-    struct CardDef { int id; const wchar_t* title; const wchar_t* sub; };
+    struct CardDef { int id; const wchar_t* title; const wchar_t* sub; bool compact; };
     const CardDef cards[] = {
-        {W_CARD_POTATO, L"Potato Max FPS", L"0.8X · AA OFF · MAX FPS"},
-        {W_CARD_COMP, L"Competitive FPS", L"1.0X · NATIVE · CLEAR"},
-        {W_CARD_LATENCY, L"Network Latency", L"NIC · TCP NODELAY · UAC"},
-        {W_CARD_REVERT, L"Revert All", L"RESTORE · DEFAULTS"}
+        {W_CARD_POTATO, L"Potato Max FPS", L"0.8X \x00B7 AA OFF \x00B7 MAX", true},
+        {W_CARD_FULL_QUALITY, L"Max FPS Quality", L"1.0X \x00B7 SMAA \x00B7 FULL TEX", true},
+        {W_CARD_COMP, L"Competitive FPS", L"1.0X \x00B7 AA OFF \x00B7 CLEAR", true},
+        {W_CARD_LATENCY, L"Network Latency", L"NIC \x00B7 TCP NODELAY \x00B7 UAC", false},
+        {W_CARD_REVERT, L"Revert All", L"RESTORE \x00B7 DEFAULTS", false}
     };
     for (const auto& c : cards) {
         Gdiplus::RectF cr = find_box(c.id);
@@ -585,8 +602,10 @@ void paint_ui(HDC hdc, int cw, int ch) {
         bool hov = (st.hover_id == c.id);
         fill_round_rect(g, cr, 10.0f, gp(hov ? t.card_alt : t.card));
         stroke_round_rect(g, cr, 10.0f, gp(sel ? t.border_active : (hov ? t.text_muted : t.border)), sel ? 1.6f : 1.0f);
-        g.DrawString(c.title, -1, &f_card_t, Gdiplus::RectF(cr.X + 14.0f, cr.Y + 11.0f, cr.Width - 22.0f, 22.0f), &sf_left, &br_text);
-        g.DrawString(c.sub, -1, &f_card_s, Gdiplus::RectF(cr.X + 14.0f, cr.Y + 34.0f, cr.Width - 22.0f, 16.0f), &sf_left, &br_muted);
+        float pad_l = c.compact ? 11.0f : 14.0f;
+        float pad_w = c.compact ? 18.0f : 22.0f;
+        g.DrawString(c.title, -1, c.compact ? &f_card3_t : &f_card_t, Gdiplus::RectF(cr.X + pad_l, cr.Y + 11.0f, cr.Width - pad_w, 22.0f), &sf_left, &br_text);
+        g.DrawString(c.sub, -1, c.compact ? &f_card3_s : &f_card_s, Gdiplus::RectF(cr.X + pad_l, cr.Y + 34.0f, cr.Width - pad_w, 16.0f), &sf_left, &br_muted);
     }
 
     // Section 2: Custom Resolution + dynamically measured line
@@ -859,7 +878,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_GETMINMAXINFO: {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
-            mmi->ptMinTrackSize.x = 452;
+            mmi->ptMinTrackSize.x = 476;
             mmi->ptMinTrackSize.y = 670;
             HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
             MONITORINFO mi{};
@@ -945,7 +964,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(st.edit_log, nullptr, TRUE);
             } else if (hit == W_HEADER_RES || hit == W_DROP_FULLSCREEN || hit == W_DROP_VRAM) {
                 show_popup_menu(hwnd, hit);
-            } else if (hit == W_CARD_POTATO || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
+            } else if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
                 st.selected_card = hit;
                 InvalidateRect(hwnd, nullptr, FALSE);
             } else if (hit == W_BTN_APPLY) {
@@ -988,7 +1007,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int x = static_cast<short>(LOWORD(lp));
             int y = static_cast<short>(HIWORD(lp));
             int hit = hit_test_point(x, y);
-            if (hit == W_CARD_POTATO || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
+            if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
                 st.selected_card = hit;
                 if (!st.busy) execute_selected_action();
             }
@@ -1060,6 +1079,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             OutputDebugStringA((m + "\n").c_str());
         };
         if (arg1 == L"/potato" || arg1 == L"-potato") { robopt::apply_user_optimization(robopt::Profile::Potato, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
+        if (arg1 == L"/fullquality" || arg1 == L"-fullquality" || arg1 == L"/quality" || arg1 == L"-quality") { robopt::apply_user_optimization(robopt::Profile::FullQuality, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
         if (arg1 == L"/competitive" || arg1 == L"-competitive") { robopt::apply_user_optimization(robopt::Profile::Competitive, st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
         if (arg1 == L"/admin" || arg1 == L"-admin") { robopt::apply_admin_tweaks(st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
         if (arg1 == L"/restore" || arg1 == L"-restore" || arg1 == L"/revert") { robopt::restore_all(st.backup_root, cli_log); LocalFree(argv); CoUninitialize(); return 0; }
@@ -1080,7 +1100,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     wc.lpszClassName = L"RobOptQuickResStyleWnd";
     RegisterClassExW(&wc);
 
-    const int win_w = 476;
+    const int win_w = 488;
     const int win_h = 718;
     RECT wa{};
     int win_x = 120;

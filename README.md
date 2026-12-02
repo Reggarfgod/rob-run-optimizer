@@ -21,7 +21,8 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
   - Stores user backups cleanly in `%LocalAppData%\RobOpt\backups` (never clutters your `Desktop` or `Downloads`; also supports portable `backups/` folders if already present).
 - **One-Time Game Optimization Profiles (Updated for Latest ROB RUN Build):**
   - **Potato Max FPS** — `0.8x` render scale, AA disabled, shadows/additional lights/DOF/HBAO/SSR/HDR/motion blur/auto-exposure off, minimum grass & water, `0.6` LOD bias, `mipmap limit 2`, and automatic VRAM budget via **`streaming_mipmaps_memory_budget_v2`** (plus legacy v1 key compatibility).
-  - **Competitive FPS** — `1.0x` native render scale with heavy post-FX/shadows disabled for maximum competitive clarity and frame pacing.
+  - **Max FPS (Full Quality)** — **Zero visual blur**: keeps `1.0x` native render scale, `SMAA` anti-aliasing, full-resolution textures (`mipmap limit 0`), and `1.0` LOD bias while disabling shadows, extra lights, grass, water, culling, and heavy post-FX + Windows/GPU optimizations.
+  - **Competitive FPS** — `1.0x` native render scale, AA disabled, `0.8` LOD bias, and heavy post-FX/shadows disabled for maximum competitive clarity and frame pacing.
 - **Display & Windows Game Optimizations:**
   - **Exclusive Fullscreen (`0`)** or **Borderless Window (`1`)** + per-app Fullscreen Optimizations flag (`DISABLEDXMAXIMIZEDWINDOWEDMODE` for `ROB RUN.exe` only when Exclusive is selected).
   - Assigns High-Performance GPU (`UserGpuPreferences`: `GpuPreference=2;`) for `ROB RUN.exe` and `start_protected_game.exe`.
@@ -43,7 +44,7 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
 3. Double-click **`RobRunOptimizer.exe`**.
    > *Windows SmartScreen Note:* Because this is an open-source indie C++ utility without an expensive EV code-signing certificate, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**, or compile directly from the open source code below.
 4. Click **Close Game & Steam** if either is running (`STATUS` turns green **`READY`**).
-5. Choose **Potato Max FPS** (highest FPS) or **Competitive FPS** (native sharpness) and click **Apply**.
+5. Choose **Potato Max FPS** (absolute max FPS), **Max FPS Quality** (high FPS with zero quality/blur loss), or **Competitive FPS** and click **Apply**.
 6. *(Optional)* Select **Network Latency** and click **Apply** (accept the UAC prompt) for system/NIC latency tweaks.
 7. Launch ROB RUN normally from Steam — nothing runs in the background!
 8. To undo everything at any time, select **Revert All → Apply** (or click **Revert** in the footer).
@@ -51,6 +52,7 @@ Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/l
 ### CLI Shortcuts
 ```bat
 RobRunOptimizer.exe /potato
+RobRunOptimizer.exe /fullquality
 RobRunOptimizer.exe /competitive
 RobRunOptimizer.exe /admin
 RobRunOptimizer.exe /restore
