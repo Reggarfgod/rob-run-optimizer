@@ -1,45 +1,52 @@
-# RobOpt — ROB RUN Native C++ FPS & Latency Optimizer
+# RobOpt — Universal ROB RUN Max FPS & Low-Latency Optimizer
 
 [![Build Windows Binary](https://github.com/Reggarf/rob-run-optimizer/actions/workflows/build.yml/badge.svg)](https://github.com/Reggarf/rob-run-optimizer/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0078D6)
 ![Language](https://img.shields.io/badge/C%2B%2B-17%20%2B%20Win32%2FGDI%2B-f34b7d)
 
-A lightweight, **zero-dependency native C++17 + Win32/GDI+** optimizer for **ROB RUN** (Steam App ID `4262460`, Unity 6 IL2CPP DirectX 11, `EasyAntiCheat_EOS`).
+A lightweight, **zero-dependency native C++17 + Win32/GDI+** FPS and latency optimizer for **ROB RUN** (Steam App ID `4262460`, Unity 6 `6000.3.x` IL2CPP DirectX 11, `EasyAntiCheat_EOS`).
 
-> **100% Easy Anti-Cheat Safe** — Zero game binaries or `ROB RUN_Data` files are touched. Everything is a **one-time optimization** (nothing runs in the background or on every Steam launch), and every change can be cleanly reverted in one click.
+Designed to run out-of-the-box on **any Windows 10/11 PC** — any Steam drive/library, any Steam account, any NVIDIA / AMD / Intel GPU, any Ethernet or Wi-Fi adapter, and any monitor resolution.
+
+> **100% Easy Anti-Cheat Safe** — Zero game executables, DLLs, or `ROB RUN_Data` files are touched. Everything is a **one-time optimization** (nothing runs in the background or on every Steam launch), and every change is backed up so you can restore everything in one click.
 
 ---
 
 ## Features
 
-- **Universal Hardware & Steam Auto-Detection:** Discovers Steam install paths (`HKCU` / `HKLM`), all `libraryfolders.vdf` libraries, `appmanifest_4262460.acf`, `LocalLow\Kefir\ROB RUN\settings`, native display resolution (`EnumDisplaySettingsW`), and dedicated GPU VRAM (`DXGI`).
-- **One-Time Optimization Profiles:**
-  - **Potato Max FPS** — `0.8x` render scale, AA off, shadows/lights/DOF/HBAO/SSR/motion blur/HDR off, minimum grass/water, `0.6` LOD bias, `mipmap limit 2`, automatic VRAM streaming budget.
-  - **Competitive FPS** — `1.0x` native render scale with all heavy post-processing/shadows disabled for maximum visibility and frame stability.
-- **Display & Windows Game Tweaks:**
-  - Exclusive Fullscreen (`0`) or Borderless Window selection + custom resolution input (`Auto`, `1920x1080`, `2560x1440`, `1600x900`, `1280x720`, `1440x1080`, or custom `WxH`).
-  - Assigns High-Performance dedicated GPU (`GpuPreference=2;`) without forcing `SwapEffectUpgradeEnable=1;`.
-  - Switches active Windows Power Plan to Ultimate / High Performance (`powrprof.dll`).
-  - Enables Windows Game Mode and suppresses Game Bar startup overlay popups.
-  - Automatically cleans up any legacy per-launch hooks from Steam `localconfig.vdf`.
+- **Universal Auto-Detection (Zero Config):**
+  - Automatically finds Steam across `HKCU` / `HKLM` / `Program Files`, parses `libraryfolders.vdf` & `appmanifest_4262460.acf`, and discovers all `settings_steam_4262460_*.dat` profiles in `%LocalAppDataLow%\Kefir\ROB RUN\settings`.
+  - Detects GPU model & exact VRAM via **DXGI** (`NVIDIA`, `AMD`, `Intel`) and native monitor resolution + refresh rate (`16:9`, `21:9` Ultrawide, `4:3`, `4K`).
+  - Stores user backups cleanly in `%LocalAppData%\RobOpt\backups` (never clutters your `Desktop` or `Downloads`; also supports portable `backups/` folders if already present).
+- **One-Time Game Optimization Profiles (Updated for Latest ROB RUN Build):**
+  - **Potato Max FPS** — `0.8x` render scale, AA disabled, shadows/additional lights/DOF/HBAO/SSR/HDR/motion blur/auto-exposure off, minimum grass & water, `0.6` LOD bias, `mipmap limit 2`, and automatic VRAM budget via **`streaming_mipmaps_memory_budget_v2`** (plus legacy v1 key compatibility).
+  - **Competitive FPS** — `1.0x` native render scale with heavy post-FX/shadows disabled for maximum competitive clarity and frame pacing.
+- **Display & Windows Game Optimizations:**
+  - **Exclusive Fullscreen (`0`)** or **Borderless Window (`1`)** + per-app Fullscreen Optimizations flag (`DISABLEDXMAXIMIZEDWINDOWEDMODE` for `ROB RUN.exe` only when Exclusive is selected).
+  - Assigns High-Performance GPU (`UserGpuPreferences`: `GpuPreference=2;`) for `ROB RUN.exe` and `start_protected_game.exe`.
+  - Enables **Windows Game Mode** and disables **Windows Game DVR / Background Recording** (`AppCaptureEnabled=0`, `GameDVR_Enabled=0`) and Game Bar startup popups.
+  - Activates **Ultimate / High Performance** power plan (gracefully handles Windows 11 Modern Standby `S0` laptops).
+  - Cleans up any legacy per-launch hooks from Steam `localconfig.vdf`.
 - **Network & System Latency Tweaks (Admin UAC):**
-  - Disables TCP Nagle & Delayed ACKs (`TcpAckFrequency=1`, `TCPNoDelay=1`, `TcpDelAckTicks=0`) + `netsh` TCP tuning.
-  - Applies zero-throttling NIC driver settings (`*EEE`, `EnableGreenEthernet`, `PowerSavingMode`, `GigaLite`, `*InterruptModeration`, `*FlowControl`, `*LsoV2IPv4/6`, `*TransmitBuffers >= 512`) via Win32 `SetupAPI` & `IPHelper`.
-  - Enables Hardware-Accelerated GPU Scheduling (`HwSchMode=2`), MMCSS `Games` high priority, `NetworkThrottlingIndex=0xFFFFFFFF`, and kernel IFEO priority (`CpuPriorityClass=3`, `IoPriority=3`) for `ROB RUN.exe`.
-- **Full One-Click Revert (`Revert All`):** Restores every modified game config, Steam `localconfig.vdf`, power plan, registry entry, NIC property, and kernel priority from `backups/`.
-- **Modern Dark / Light GUI:** Hardware-friendly double-buffered Win32 + GDI+ interface (`DWMWA_USE_IMMERSIVE_DARK_MODE`).
+  - **CPU & GPU Scheduling:** Enables Hardware-Accelerated GPU Scheduling (`HwSchMode=2`), disables **Windows Power Throttling** (`PowerThrottlingOff=1`, prevents P/E-core throttling of Unity worker jobs), removes the **20% QoS packet reserve** (`NonBestEffortLimit=0`), optimizes MMCSS `Games` priority, and sets kernel IFEO `High` CPU & I/O priority (`CpuPriorityClass=3`, `IoPriority=3`) for `ROB RUN.exe`.
+  - **TCP/IP & NIC Tuning:** Disables TCP Nagle & Delayed ACKs (`TcpAckFrequency=1`, `TCPNoDelay=1`, `TcpDelAckTicks=0`), tunes `netsh int tcp` global parameters (backed up before change), and applies zero-throttling NIC properties (`*EEE`, `EnableGreenEthernet`, `PowerSavingMode`, `GigaLite`, `*InterruptModeration`, `*FlowControl`, `*LsoV2IPv4/6`, `*TransmitBuffers >= 512`) on active Ethernet/Wi-Fi adapters via `SetupAPI` & `IPHelper`.
+- **Full One-Click Revert (`Revert All`):**
+  - Restores every game config `.dat`, Steam VDF, power plan, Windows GPU/GameDVR/AppCompat/Unity registry entry, `netsh` TCP config, NIC driver properties, Power Throttling, QoS, and IFEO key cleanly.
 
 ---
 
-## Usage
+## Download & Usage (For Players)
 
-### GUI Mode
-1. Download or run `RobRunOptimizer.exe`.
-2. If **ROB RUN** or **Steam** is open, click **Close Game & Steam** in the **SYSTEM & LATENCY** panel (or close them manually).
-3. Select **Potato Max FPS** or **Competitive FPS**, optionally pick a **Custom Resolution**, **Fullscreen** mode, or **VRAM Budget**, and click **Apply**.
-4. *(Optional)* Select **Network Latency** and click **Apply** to elevate via UAC and apply NIC/TCP/MMCSS/HAGS/IFEO tweaks.
-5. To undo everything at any time, select **Revert All** -> **Apply** (or click **Revert** in the footer).
+1. Download **`RobRunOptimizer.exe`** from your site or [GitHub Releases](https://github.com/Reggarf/rob-run-optimizer/releases).
+2. *(Important: Launch **ROB RUN** at least once and close it first so Steam creates your initial settings file.)*
+3. Double-click **`RobRunOptimizer.exe`**.
+   > *Windows SmartScreen Note:* Because this is an open-source indie C++ utility without an expensive EV code-signing certificate, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**, or compile directly from the open source code below.
+4. Click **Close Game & Steam** if either is running (`STATUS` turns green **`READY`**).
+5. Choose **Potato Max FPS** (highest FPS) or **Competitive FPS** (native sharpness) and click **Apply**.
+6. *(Optional)* Select **Network Latency** and click **Apply** (accept the UAC prompt) for system/NIC latency tweaks.
+7. Launch ROB RUN normally from Steam — nothing runs in the background!
+8. To undo everything at any time, select **Revert All → Apply** (or click **Revert** in the footer).
 
 ### CLI Shortcuts
 ```bat
@@ -57,7 +64,7 @@ RobRunOptimizer.exe /restore
 ├── cpp/
 │   ├── app_icon.ico        # Multi-resolution RobOpt Windows icon (16..256px)
 │   ├── CMakeLists.txt      # CMake build definition
-│   ├── main.cpp            # Win32 + GDI+ GUI, DPI awareness, CLI & UAC worker entry
+│   ├── main.cpp            # Frameless Win32 + GDI+ GUI, DPI awareness, CLI & UAC worker
 │   ├── optimizer_core.hpp  # Optimization profiles, DXGI/Power/NIC/TCP/IFEO & revert engine
 │   ├── resource.rc         # Windows icon resource definition
 │   ├── win_utils.hpp       # Win32 registry, process snapshot, Steam VDF, DXGI helpers
@@ -86,9 +93,9 @@ cmake --build build
 
 ---
 
-## Extra Latency Tips
+## Extra FPS & Latency Tips
 
-1. **Test Direct Ethernet vs. VPN/Tunnel Tools:** If tunneling software (`NoPing`, etc.) shows higher ping or jitter, test direct wired Ethernet first.
-2. **Pause Animated Wallpapers & Overlays:** Disable Wallpaper Engine (`wallpaper64.exe`) and heavy overlays (Discord/GeForce Experience) while playing.
-3. **Mouse Polling Rate:** Lower ultra-high mouse polling rates (`4000–8000 Hz` down to `1000 Hz` or `500 Hz`) if rapid camera movement causes frame drops in Unity.
-4. **GPU Control Panel:** Set **Low Latency Mode** (`On`/`Ultra`), **Power Management** (`Prefer maximum performance`), **VSync** (`Off`), and **Shader Cache Size** (`10 GB` or `Unlimited`).
+1. **Mouse Polling Rate:** Lower ultra-high polling rates (`4000–8000 Hz` down to `1000 Hz` or `500 Hz`) if turning the camera causes FPS drops in Unity.
+2. **Pause Animated Wallpapers & Overlays:** Disable Wallpaper Engine or heavy overlays (Discord / GeForce Experience) while playing.
+3. **Test Direct Ethernet vs. Tunneling Tools:** Try wired Ethernet without VPN/tunnel apps (`NoPing`, etc.) to compare baseline ping & jitter.
+4. **GPU Control Panel (NVIDIA / AMD):** Enable **Low Latency Mode = Ultra** (NVIDIA) or **Radeon Anti-Lag** (AMD), set **Power Management = Prefer Maximum Performance**, and set **VSync = Off**.

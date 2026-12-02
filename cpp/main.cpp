@@ -28,7 +28,7 @@ namespace {
 constexpr UINT WM_APP_LOG = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
 
-const wchar_t* kAppVersion = L"v1.0.0";
+const wchar_t* kAppVersion = L"v1.1.0";
 const wchar_t* kGithubUrl = L"https://github.com/Reggarf/rob-run-optimizer";
 
 enum WidgetId : int {
@@ -57,6 +57,8 @@ enum MenuCmdId : int {
     M_RES_AUTO = 2001,
     M_RES_1080,
     M_RES_1440,
+    M_RES_UW,
+    M_RES_4K,
     M_RES_900,
     M_RES_720,
     M_RES_1440S,
@@ -66,7 +68,8 @@ enum MenuCmdId : int {
     M_VRAM_512,
     M_VRAM_1024,
     M_VRAM_2048,
-    M_VRAM_3072
+    M_VRAM_3072,
+    M_VRAM_4096
 };
 
 constexpr int IDC_EDIT_RES = 301;
@@ -710,6 +713,8 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         AppendMenuW(menu, MF_STRING, M_RES_AUTO, L"Auto (Native)");
         AppendMenuW(menu, MF_STRING, M_RES_1080, L"1920x1080");
         AppendMenuW(menu, MF_STRING, M_RES_1440, L"2560x1440");
+        AppendMenuW(menu, MF_STRING, M_RES_UW, L"3440x1440 (Ultrawide)");
+        AppendMenuW(menu, MF_STRING, M_RES_4K, L"3840x2160 (4K)");
         AppendMenuW(menu, MF_STRING, M_RES_900, L"1600x900");
         AppendMenuW(menu, MF_STRING, M_RES_720, L"1280x720");
         AppendMenuW(menu, MF_STRING, M_RES_1440S, L"1440x1080");
@@ -722,6 +727,7 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         AppendMenuW(menu, MF_STRING, M_VRAM_1024, L"1024 MB");
         AppendMenuW(menu, MF_STRING, M_VRAM_2048, L"2048 MB");
         AppendMenuW(menu, MF_STRING, M_VRAM_3072, L"3072 MB");
+        AppendMenuW(menu, MF_STRING, M_VRAM_4096, L"4096 MB");
     }
 
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hwnd, nullptr);
@@ -731,6 +737,8 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         case M_RES_AUTO: st.res_choice = "Auto"; SetWindowTextW(st.edit_res, L"Auto"); break;
         case M_RES_1080: st.res_choice = "1920x1080"; SetWindowTextW(st.edit_res, L"1920x1080"); break;
         case M_RES_1440: st.res_choice = "2560x1440"; SetWindowTextW(st.edit_res, L"2560x1440"); break;
+        case M_RES_UW:   st.res_choice = "3440x1440"; SetWindowTextW(st.edit_res, L"3440x1440"); break;
+        case M_RES_4K:   st.res_choice = "3840x2160"; SetWindowTextW(st.edit_res, L"3840x2160"); break;
         case M_RES_900:  st.res_choice = "1600x900"; SetWindowTextW(st.edit_res, L"1600x900"); break;
         case M_RES_720:  st.res_choice = "1280x720"; SetWindowTextW(st.edit_res, L"1280x720"); break;
         case M_RES_1440S: st.res_choice = "1440x1080"; SetWindowTextW(st.edit_res, L"1440x1080"); break;
@@ -741,6 +749,7 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         case M_VRAM_1024: st.vram_override_mb = 1024; break;
         case M_VRAM_2048: st.vram_override_mb = 2048; break;
         case M_VRAM_3072: st.vram_override_mb = 3072; break;
+        case M_VRAM_4096: st.vram_override_mb = 4096; break;
     }
     InvalidateRect(hwnd, nullptr, FALSE);
 }
@@ -780,6 +789,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             compute_layout(rc.right - rc.left, rc.bottom - rc.top);
             refresh_process_status();
             append_log_ui("RobOpt C++ ready. Select a profile and click Apply.");
+            append_log_ui("Backups path: " + winu::wide_to_utf8((st.backup_root / "backups").wstring()));
             return 0;
         }
         case WM_NCCALCSIZE: {
@@ -941,9 +951,10 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (hit == W_FOOT_FAQ) {
                 MessageBoxW(hwnd,
                     L"• 100% Easy Anti-Cheat safe: zero game binaries or ROB RUN_Data files are modified.\n"
-                    L"• One-time setup: nothing runs on every Steam launch.\n"
-                    L"• High latency / mouse stutter? Lower mouse polling rate to 1000 Hz or 500 Hz, pause Wallpaper Engine, and test direct Ethernet without NoPing.\n"
-                    L"• GPU Control Panel: Low Latency Mode = Ultra, Power = Prefer Maximum Performance, VSync = Off.",
+                    L"• Universal PC support: works on any Windows 10/11 PC, NVIDIA/AMD/Intel GPU, any Steam library drive, and any monitor.\n"
+                    L"• One-time setup: nothing runs in the background or on every Steam launch.\n"
+                    L"• Backups are saved safely so 'Revert All' restores every setting cleanly.\n"
+                    L"• Tip: If turning camera causes FPS drops, set mouse polling rate to 1000 Hz or 500 Hz and set GPU Low Latency Mode = Ultra / Anti-Lag.",
                     L"RobOpt — FAQ & Tips", MB_OK | MB_ICONINFORMATION);
             } else if (hit == W_FOOT_SYSTEM) {
                 std::wstring info = winu::utf8_to_wide(robopt::get_system_summary(st.backup_root));

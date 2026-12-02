@@ -250,10 +250,10 @@ inline std::wstring get_self_exe_path() {
 inline fs::path resolve_writable_backup_root() {
     fs::path exe_dir = fs::path(get_self_exe_path()).parent_path();
     std::error_code ec;
-    fs::path test_dir = exe_dir / "backups";
-    fs::create_directories(test_dir, ec);
-    if (!ec) {
-        fs::path probe = test_dir / ".write_probe";
+    // 1. If a local portable backups/ folder already exists beside the exe, preserve & use it.
+    fs::path local_bak = exe_dir / "backups";
+    if (fs::exists(local_bak, ec) && fs::is_directory(local_bak, ec)) {
+        fs::path probe = local_bak / ".write_probe";
         std::ofstream ofs(probe, std::ios::binary);
         if (ofs.good()) {
             ofs.close();
@@ -261,12 +261,17 @@ inline fs::path resolve_writable_backup_root() {
             return exe_dir;
         }
     }
+    // 2. For global/public distribution (Downloads, Desktop, Program Files), store backups cleanly in %LOCALAPPDATA%.
     wchar_t local_app[MAX_PATH]{};
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local_app))) {
-        fs::path fallback = fs::path(local_app) / "RobRunOptimizer";
-        fs::create_directories(fallback / "backups", ec);
-        return fallback;
+        fs::path legacy_app = fs::path(local_app) / "RobRunOptimizer";
+        if (fs::exists(legacy_app / "backups", ec)) return legacy_app;
+        fs::path app_root = fs::path(local_app) / "RobOpt";
+        fs::create_directories(app_root / "backups", ec);
+        if (!ec) return app_root;
     }
+    // 3. Final fallback next to exe.
+    fs::create_directories(local_bak, ec);
     return exe_dir;
 }
 
@@ -283,6 +288,10 @@ inline fs::path get_local_low_path() {
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local_app))) {
         return fs::path(local_app).parent_path() / "LocalLow";
     }
+    wchar_t prof[MAX_PATH]{};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, prof))) {
+        return fs::path(prof) / "AppData" / "LocalLow";
+    }
     return fs::path("C:\\Users\\Default\\AppData\\LocalLow");
 }
 
@@ -293,6 +302,9 @@ inline fs::path get_steam_install_path() {
         std::replace(s.begin(), s.end(), L'/', L'\\');
         candidates.emplace_back(s);
     }
+    if (reg_read_string(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"SteamClientDll", s) && !s.empty()) {
+        candidates.emplace_back(fs::path(s).parent_path());
+    }
     if (reg_read_string(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath", s)) {
         candidates.emplace_back(s);
     }
@@ -302,6 +314,10 @@ inline fs::path get_steam_install_path() {
     wchar_t pf86[MAX_PATH]{};
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILESX86, nullptr, 0, pf86))) {
         candidates.emplace_back(fs::path(pf86) / "Steam");
+    }
+    wchar_t pf[MAX_PATH]{};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, pf))) {
+        candidates.emplace_back(fs::path(pf) / "Steam");
     }
     for (const auto& c : candidates) {
         std::error_code ec;
@@ -365,24 +381,29 @@ inline fs::path find_rob_run_game_dir(const std::vector<fs::path>& libs) {
         }
         fs::path fb = lib / "steamapps" / "common" / "Rob Run";
         if (fs::exists(fb / "ROB RUN.exe", ec)) return fb;
+        fs::path fb2 = lib / "steamapps" / "common" / "ROB RUN";
+        if (fs::exists(fb2 / "ROB RUN.exe", ec)) return fb2;
     }
     return {};
 }
 
-inline void get_native_resolution(int& w, int& h) {
+inline void get_native_resolution(int& w, int& h, int* hz = nullptr) {
     DEVMODEW dm{};
     dm.dmSize = sizeof(dm);
     if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) && dm.dmPelsWidth > 0 && dm.dmPelsHeight > 0) {
         w = static_cast<int>(dm.dmPelsWidth);
         h = static_cast<int>(dm.dmPelsHeight);
+        if (hz) *hz = static_cast<int>(dm.dmDisplayFrequency);
         return;
     }
     w = GetSystemMetrics(SM_CXSCREEN);
     h = GetSystemMetrics(SM_CYSCREEN);
     if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
+    if (hz) *hz = 60;
 }
 
-inline int get_gpu_vram_mb() {
+inline void get_gpu_info(std::string& gpu_name, int& vram_mb) {
+    gpu_name = "Unknown GPU";
     uint64_t max_bytes = 0;
 
     // 1. DXGI exact DedicatedVideoMemory
@@ -395,6 +416,7 @@ inline int get_gpu_vram_mb() {
                 if (!(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
                     if (desc.DedicatedVideoMemory > max_bytes) {
                         max_bytes = static_cast<uint64_t>(desc.DedicatedVideoMemory);
+                        gpu_name = wide_to_utf8(desc.Description);
                     }
                 }
             }
@@ -421,8 +443,47 @@ inline int get_gpu_vram_mb() {
         }
     }
 
-    if (max_bytes == 0) return 4096;
-    return static_cast<int>((max_bytes + (512ULL * 1024ULL)) / (1024ULL * 1024ULL));
+    if (max_bytes == 0) vram_mb = 4096;
+    else vram_mb = static_cast<int>((max_bytes + (512ULL * 1024ULL)) / (1024ULL * 1024ULL));
+}
+
+inline int get_gpu_vram_mb() {
+    std::string name;
+    int vram = 4096;
+    get_gpu_info(name, vram);
+    return vram;
+}
+
+inline std::string run_hidden_command_capture(const std::wstring& cmd_line) {
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    HANDLE hRead = nullptr, hWrite = nullptr;
+    if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return "";
+    SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = hWrite;
+    si.hStdError = hWrite;
+    PROCESS_INFORMATION pi{};
+    std::wstring mut = cmd_line;
+    std::string out;
+    if (CreateProcessW(nullptr, &mut[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(hWrite);
+        hWrite = nullptr;
+        char buf[1024];
+        DWORD rd = 0;
+        while (ReadFile(hRead, buf, sizeof(buf), &rd, nullptr) && rd > 0) {
+            out.append(buf, rd);
+        }
+        WaitForSingleObject(pi.hProcess, 10000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    if (hWrite) CloseHandle(hWrite);
+    CloseHandle(hRead);
+    return out;
 }
 
 inline int run_hidden_command(const std::wstring& cmd_line) {
@@ -464,9 +525,17 @@ inline bool close_game_and_steam(const LogFn& log) {
 
     if (is_process_running(L"steam.exe")) {
         fs::path steam_root = get_steam_install_path();
-        fs::path steam_exe = steam_root.empty() ? fs::path("C:\\Program Files (x86)\\Steam\\steam.exe") : (steam_root / "steam.exe");
+        fs::path steam_exe;
+        if (!steam_root.empty()) {
+            steam_exe = steam_root / "steam.exe";
+        } else {
+            wchar_t pf86[MAX_PATH]{};
+            if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILESX86, nullptr, 0, pf86))) {
+                steam_exe = fs::path(pf86) / "Steam" / "steam.exe";
+            }
+        }
         std::error_code ec;
-        if (fs::exists(steam_exe, ec)) {
+        if (!steam_exe.empty() && fs::exists(steam_exe, ec)) {
             STARTUPINFOW si{};
             si.cb = sizeof(si);
             PROCESS_INFORMATION pi{};
