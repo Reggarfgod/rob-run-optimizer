@@ -3,7 +3,7 @@
 Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Windows 10/11 PC games) with **one click**.
 
 🌐 **Website:** https://reggarfgod.github.io/rob-run-optimizer/
-⬇️ **Download App:** [**RobRunOptimizer.exe (v1.4.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
+⬇️ **Download App:** [**RobRunOptimizer.exe (v1.5.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
 ⚡ **Lower Game Ping:** [**Try NoPing**](https://nopi.ng/reggarf)
 
 ---

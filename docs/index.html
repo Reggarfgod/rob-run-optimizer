@@ -37,7 +37,7 @@
             </defs>
           </svg>
           <span>ROBOPT</span>
-          <span class="nav-ver">v1.4.0</span>
+          <span class="nav-ver">v1.5.0</span>
         </a>
 
         <nav class="nav-links" aria-label="Primary">
@@ -134,7 +134,7 @@
                 class="btn btn-solid"
                 href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
               >
-                Download v1.4.0 (.exe)
+                Download v1.5.0 (.exe)
               </a>
               <a
                 class="btn btn-ghost"
@@ -182,7 +182,7 @@
                 <div class="mock-header-card">
                   <div class="mock-brand">
                     <span class="mock-wordmark">RobOpt</span>
-                    <span class="mock-ver-pill">v1.4.0</span>
+                    <span class="mock-ver-pill">v1.5.0</span>
                   </div>
                   <div class="mock-header-controls">
                     <select class="mock-select" id="mock-res" aria-label="Preview Resolution">
@@ -509,8 +509,20 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <div class="changelog-list">
               <article class="cl-entry">
                 <div class="cl-head">
-                  <span class="cl-tag">v1.4.0</span>
+                  <span class="cl-tag">v1.5.0</span>
                   <span class="cl-badge">LATEST</span>
+                  <span class="cl-date">Stock Ping Fix</span>
+                </div>
+                <ul>
+                  <li>Removed TCP, <code>netsh</code>, QoS &amp; NIC driver overrides from <strong>System Boost</strong> to prevent high ping / bufferbloat.</li>
+                  <li>Kept safe global CPU/GPU/timer FPS tuning (<code>IFEO</code>, <code>HAGS</code>, <code>0x26</code> scheduler, sub-ms timers &amp; PowerThrottlingOff).</li>
+                  <li>Preserved legacy TCP/NIC backup restoration inside <strong>Revert All</strong>.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.4.0</span>
                   <span class="cl-date">Modular C++17</span>
                 </div>
                 <ul>
