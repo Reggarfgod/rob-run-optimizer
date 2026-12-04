@@ -226,7 +226,7 @@ void execute_selected_action() {
             robopt::apply_user_optimization(opts, st.backup_root, post_log);
         });
     } else if (st.selected_card == W_CARD_LATENCY) {
-        run_async("Apply Network & System Latency Tweaks (UAC)", []() {
+        run_async("Apply System & CPU Latency Boost (UAC)", []() {
             robopt::apply_admin_tweaks(st.backup_root, post_log);
         });
     } else if (st.selected_card == W_CARD_REVERT) {
@@ -476,7 +476,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
         {W_CARD_POTATO, L"Potato Max FPS", L"0.8X \x00B7 AA OFF \x00B7 MAX", true},
         {W_CARD_FULL_QUALITY, L"Max FPS Quality", L"1.0X \x00B7 SMAA \x00B7 FULL TEX", true},
         {W_CARD_COMP, L"Competitive FPS", L"1.0X \x00B7 AA OFF \x00B7 CLEAR", true},
-        {W_CARD_LATENCY, L"System & Net Boost", L"ALL GAMES \x00B7 CPU \x00B7 TIMER \x00B7 NIC", false},
+        {W_CARD_LATENCY, L"System Boost", L"ALL GAMES \x00B7 CPU \x00B7 GPU \x00B7 TIMER", false},
         {W_CARD_REVERT, L"Revert All", L"RESTORE \x00B7 DEFAULTS", false}
     };
     for (const auto& c : cards) {
@@ -869,7 +869,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (hit == W_FOOT_FAQ) {
                 MessageBoxW(hwnd,
                     L"• 100% Easy Anti-Cheat safe: zero game binaries or ROB RUN_Data files are modified.\n"
-                    L"• ROB RUN + All Games: 'System & Net Boost' tunes CPU scheduling (0x26), sub-ms timers, GPU HAGS, MMCSS, QoS, Power Throttling & NIC globally for every game.\n"
+                    L"• ROB RUN + All Games: 'System Boost' tunes CPU scheduling (0x26), sub-ms timers, GPU HAGS, MMCSS & Power Throttling globally (without altering network/NIC settings).\n"
                     L"• Universal PC support: any Windows 10/11 PC, NVIDIA/AMD/Intel GPU, any Steam library drive, and any monitor.\n"
                     L"• One-time setup: nothing runs in the background or on every Steam launch.\n"
                     L"• Backups are saved safely so 'Revert All' restores every setting cleanly.\n"

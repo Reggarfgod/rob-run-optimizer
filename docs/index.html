@@ -219,8 +219,8 @@
 
                 <div class="mock-grid-2">
                   <button class="mock-card" type="button" data-profile="boost">
-                    <strong>System &amp; Net Boost</strong>
-                    <span>ALL GAMES · CPU · TIMER · NIC</span>
+                    <strong>System Boost</strong>
+                    <span>ALL GAMES · CPU · GPU · TIMER</span>
                   </button>
                   <button class="mock-card" type="button" data-profile="revert">
                     <strong>Revert All</strong>
@@ -365,8 +365,8 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
               <div class="step-num">02</div>
               <h3>Snapshot Before Write</h3>
               <p>
-                Saves your original <code>settings_*.dat</code>, HKCU/HKLM keys, Power Plan AC values, TCP interfaces, and
-                NIC properties in <code>%LocalAppData%\RobOpt\backups</code> before changing a single byte.
+                Saves your original <code>settings_*.dat</code>, HKCU/HKLM keys, and Power Plan AC values in
+                <code>%LocalAppData%\RobOpt\backups</code> before changing a single byte.
               </p>
             </div>
             <div class="step-card">
@@ -374,7 +374,7 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
               <h3>One-Click Full Revert</h3>
               <p>
                 Need stock settings back? Select <strong>Revert All</strong> (or run <code>/restore</code>) to restore
-                every config file, registry entry, power plan, and NIC setting cleanly.
+                every config file, registry entry, and power plan setting cleanly.
               </p>
             </div>
           </div>
@@ -384,11 +384,11 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
       <!-- SYSTEM & NET BOOST SECTION -->
       <section class="section" id="system-boost">
         <div class="container">
-          <div class="section-label">03 · SYSTEM &amp; NET BOOST</div>
+          <div class="section-label">03 · SYSTEM BOOST</div>
           <h2 class="section-title">Tuned for ROB RUN &amp; all Windows games.</h2>
           <p class="section-intro">
-            Applying <strong>System &amp; Net Boost</strong> requests a single UAC prompt to configure safe, reversible
-            Windows kernel, GPU, timer, and network latency settings system-wide.
+            Applying <strong>System Boost</strong> requests a single UAC prompt to configure safe, reversible Windows
+            kernel, GPU, and timer settings system-wide—while leaving your Windows TCP/NIC settings untouched.
           </p>
 
           <div class="boost-grid">
@@ -420,14 +420,13 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
 
             <div class="bcard">
               <div class="bcard-head">
-                <span class="bcard-kicker">TCP &amp; ADAPTER</span>
-                <span class="bcard-code">TcpNoDelay · NIC · QoS</span>
+                <span class="bcard-kicker">MMCSS &amp; STOCK NET</span>
+                <span class="bcard-code">SystemResponsiveness = 0</span>
               </div>
-              <h3>Zero-Throttling Packet Path</h3>
+              <h3>Multimedia Priority &amp; Safe Stock Network</h3>
               <p>
-                Removes the 20% Windows QoS reserve (<code>NonBestEffortLimit = 0</code>), sets MMCSS
-                <code>NetworkThrottlingIndex = 0xFFFFFFFF</code>, disables TCP Nagle &amp; Delayed ACKs, and disables green
-                power-saving flags on your active NIC.
+                Sets MMCSS <code>Tasks\Games</code> CPU/GPU priority and leaves your Windows TCP stack, QoS, and NIC
+                driver settings completely stock so ping and packet pacing never degrade.
               </p>
             </div>
 

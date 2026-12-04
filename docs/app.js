@@ -32,14 +32,14 @@
       `[ROB-OPT] OK: 1.0x native render scale, AA disabled, 0.8 LOD bias.\n` +
       `[ROB-OPT] OK: Updated settings_*.dat [Competitive | ${res} | ${fs} | VRAM: ${vram}]`,
     boost: () =>
-      `=== Apply System & Net Boost (UAC) ===\n` +
-      `[ROB-ADMIN] OK: Win32PrioritySeparation=0x26 & sub-ms timers enabled.\n` +
-      `[ROB-ADMIN] OK: HAGS (HwSchMode=2), MMCSS Games & QoS=0 applied.\n` +
-      `[ROB-ADMIN] OK: Disabled TCP Nagle, Delayed ACKs & NIC power-saving.`,
+      `=== Apply System & CPU Latency Boost (UAC) ===\n` +
+      `[ROB-ADMIN] OK: Set kernel IFEO High CPU (3) + High I/O (3) for ROB RUN.exe.\n` +
+      `[ROB-ADMIN] OK: Win32PrioritySeparation=0x26, HAGS (HwSchMode=2) & sub-ms timers.\n` +
+      `[ROB-ADMIN] OK: MMCSS Games & CPU PowerThrottlingOff=1 applied (network untouched).`,
     revert: () =>
       `=== Revert All Settings ===\n` +
       `[ROB-OPT] OK: Restored settings_*.dat, Power Plan & HKCU flags.\n` +
-      `[ROB-ADMIN] OK: Restored HKLM scheduler, MMCSS, QoS & NIC properties.`
+      `[ROB-ADMIN] OK: Restored HKLM scheduler, GPU, MMCSS & legacy backups.`
   };
 
   // Sticky navbar background on scroll + active section dot

@@ -35,7 +35,7 @@ Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Wind
 | **Potato Max FPS** | Low-end PCs / Laptops | Maximum possible FPS with lower visual effects |
 | **Max FPS Quality** | Most Players | High FPS with **zero blur** and full sharp textures |
 | **Competitive FPS** | Clear Sightlines | Crisp native resolution with zero visual clutter |
-| **System & Net Boost** | All Games *(asks Admin)* | Tunes Windows power, GPU priority, and network latency |
+| **System Boost** | All Games *(asks Admin)* | Tunes Windows CPU scheduling, GPU HAGS & sub-ms timers (leaves network untouched) |
 | **Revert All** | Undo Everything | Restores your original game and Windows settings |
 
 ---
