@@ -18,8 +18,10 @@ struct UserOptions {
     Profile profile = Profile::Potato;
     std::string custom_resolution = "Auto";
     bool stretch_4x3 = false;
+    bool switch_display_for_4x3 = true;
     bool exclusive_fullscreen = true;
     int vram_budget_override_mb = 0; // 0 = Auto (DXGI)
+    double render_scale_override = 0.0; // 0.0 = Profile default
 };
 
 // HKCU Paths
@@ -38,10 +40,8 @@ inline constexpr const wchar_t* kPriorityCtrlPath    = L"SYSTEM\\CurrentControlS
 inline constexpr const wchar_t* kKernelSessPath      = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel";
 inline constexpr const wchar_t* kGpuSchedPath        = L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
 inline constexpr const wchar_t* kPowerThrotPath      = L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling";
-inline constexpr const wchar_t* kPschedPolicyPath    = L"SOFTWARE\\Policies\\Microsoft\\Windows\\Psched";
 inline constexpr const wchar_t* kMmcssPath           = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile";
 inline constexpr const wchar_t* kGamesTaskPath       = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games";
-inline constexpr const wchar_t* kTcpIfBasePath       = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces";
-inline constexpr const wchar_t* kNetClassPath        = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}";
+inline constexpr const wchar_t* kGameDvrPolicyPath   = L"SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR";
 
 } // namespace robopt

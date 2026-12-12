@@ -2,92 +2,9 @@
 
 #include "common/json_mini.hpp"
 
-#include <iphlpapi.h>
-#include <setupapi.h>
-#include <devguid.h>
-#include <cfgmgr32.h>
-
 namespace robopt {
 
 namespace j = json_mini;
-
-std::vector<std::wstring> get_active_physical_if_guids() {
-    std::vector<std::wstring> guids;
-    ULONG sz = 16384;
-    std::vector<BYTE> buf(sz);
-    PIP_ADAPTER_ADDRESSES addrs = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
-    ULONG rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &sz);
-    if (rc == ERROR_BUFFER_OVERFLOW) {
-        buf.resize(sz);
-        addrs = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
-        rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &sz);
-    }
-    if (rc != NO_ERROR) return guids;
-    for (PIP_ADAPTER_ADDRESSES a = addrs; a; a = a->Next) {
-        if (a->OperStatus == IfOperStatusUp &&
-            (a->IfType == IF_TYPE_ETHERNET_CSMACD || a->IfType == IF_TYPE_IEEE80211) &&
-            a->AdapterName) {
-            std::wstring g = winu::utf8_to_wide(a->AdapterName);
-            guids.push_back(winu::to_lower_w(g));
-        }
-    }
-    return guids;
-}
-
-std::vector<std::string> get_active_physical_nic_names() {
-    std::vector<std::string> nic_names;
-    ULONG sz = 16384;
-    std::vector<BYTE> buf(sz);
-    PIP_ADAPTER_ADDRESSES addrs = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
-    ULONG rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &sz);
-    if (rc == ERROR_BUFFER_OVERFLOW) {
-        buf.resize(sz);
-        addrs = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
-        rc = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &sz);
-    }
-    if (rc == NO_ERROR) {
-        for (PIP_ADAPTER_ADDRESSES a = addrs; a; a = a->Next) {
-            if (a->OperStatus == IfOperStatusUp &&
-                (a->IfType == IF_TYPE_ETHERNET_CSMACD || a->IfType == IF_TYPE_IEEE80211) &&
-                a->Description) {
-                nic_names.push_back(winu::wide_to_utf8(a->Description));
-            }
-        }
-    }
-    return nic_names;
-}
-
-void restart_active_net_adapters_by_guid(const std::set<std::wstring>& target_guids) {
-    if (target_guids.empty()) return;
-    HDEVINFO devs = SetupDiGetClassDevsW(&GUID_DEVCLASS_NET, nullptr, nullptr, DIGCF_PRESENT);
-    if (devs == INVALID_HANDLE_VALUE) return;
-
-    SP_DEVINFO_DATA did{};
-    did.cbSize = sizeof(did);
-    for (DWORD idx = 0; SetupDiEnumDeviceInfo(devs, idx, &did); ++idx) {
-        HKEY hDev = SetupDiOpenDevRegKey(devs, &did, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_READ);
-        if (hDev == INVALID_HANDLE_VALUE) continue;
-        wchar_t val[128]{};
-        DWORD type = 0, cb = sizeof(val);
-        LONG rc = RegQueryValueExW(hDev, L"NetCfgInstanceId", nullptr, &type, reinterpret_cast<LPBYTE>(val), &cb);
-        RegCloseKey(hDev);
-        if (rc != ERROR_SUCCESS) continue;
-
-        std::wstring g = winu::to_lower_w(val);
-        if (target_guids.count(g) == 0) continue;
-
-        SP_PROPCHANGE_PARAMS pcp{};
-        pcp.ClassInstallHeader.cbSize = sizeof(SP_CLASSINSTALL_HEADER);
-        pcp.ClassInstallHeader.InstallFunction = DIF_PROPERTYCHANGE;
-        pcp.StateChange = DICS_PROPCHANGE;
-        pcp.Scope = DICS_FLAG_CONFIGSPECIFIC;
-        pcp.HwProfile = 0;
-        if (SetupDiSetClassInstallParamsW(devs, &did, &pcp.ClassInstallHeader, sizeof(pcp))) {
-            SetupDiCallClassInstaller(DIF_PROPERTYCHANGE, devs, &did);
-        }
-    }
-    SetupDiDestroyDeviceInfoList(devs);
-}
 
 void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
     fs::path backup_dir = backup_root / "backups";
@@ -110,20 +27,22 @@ void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
         snap.set("Win32PrioritySeparation", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("GlobalTimerResolutionRequests", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("PowerThrottlingOff", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", d) ? j::Value::make_int(d) : j::Value::make_null());
+        snap.set("AllowGameDVR", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR", d) ? j::Value::make_int(d) : j::Value::make_null());
         winu::write_file_bytes(admin_bak, j::dump(snap, true));
         log("[ROB-ADMIN] Saved HKLM backup.");
     }
 
-    // 1. IFEO High CPU & I/O Priority
+    // 1. IFEO High CPU, I/O & Page Priority
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kIfeoPerfPath, L"CpuPriorityClass", 3);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kIfeoPerfPath, L"IoPriority", 3);
-    log("[ROB-ADMIN] OK: Set kernel IFEO High CPU (3) + High I/O (3) priority for ROB RUN.exe.");
+    winu::reg_write_dword(HKEY_LOCAL_MACHINE, kIfeoPerfPath, L"PagePriority", 5);
+    log("[ROB-ADMIN] OK: Set kernel IFEO High CPU (3), High I/O (3) & Page (5) priority for ROB RUN.exe.");
 
     // 2. Hardware-Accelerated GPU Scheduling
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGpuSchedPath, L"HwSchMode", 2);
     log("[ROB-ADMIN] OK: Enabled Hardware-Accelerated GPU Scheduling (HwSchMode=2, reboot to apply).");
 
-    // 3. MMCSS Games CPU/GPU Scheduling Priority (no network throttling edits)
+    // 3. MMCSS Games CPU/GPU Scheduling Priority
     if (winu::reg_key_exists(HKEY_LOCAL_MACHINE, kMmcssPath)) {
         winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"SystemResponsiveness", 0);
     }
@@ -137,11 +56,12 @@ void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
     }
     log("[ROB-ADMIN] OK: Optimized MMCSS Games CPU/GPU scheduling priority.");
 
-    // 4. Global All-Games Kernel Boost: Foreground priority (0x26), Win11 sub-ms timers & no CPU power throttling
+    // 4. Global All-Games Kernel FPS Boost: Foreground priority (0x26), Win11 sub-ms timers, no CPU power throttling & no GameDVR capture hook
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", 0x26);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", 1);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", 1);
-    log("[ROB-ADMIN] OK: Enabled global foreground scheduler (0x26), sub-ms timer precision & disabled CPU power throttling (network/NIC left untouched).");
+    winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR", 0);
+    log("[ROB-ADMIN] OK: Enabled foreground CPU scheduler (0x26), sub-ms timer precision, disabled CPU power throttling & GameDVR capture.");
 }
 
 bool run_elevated_worker(const std::wstring& mode_flag, const fs::path& backup_root, const LogFn& log) {

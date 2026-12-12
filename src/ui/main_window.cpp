@@ -10,6 +10,7 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,10 +31,10 @@ namespace {
 
 constexpr UINT WM_APP_LOG  = WM_APP + 1;
 constexpr UINT WM_APP_DONE = WM_APP + 2;
+constexpr UINT_PTR IDT_WATCH_GAME = 1;
 
-const wchar_t* kAppVersion = L"v1.6.0";
+const wchar_t* kAppVersion = L"v1.7.0";
 const wchar_t* kGithubUrl  = L"https://github.com/Reggarfgod/rob-run-optimizer";
-const wchar_t* kNoPingUrl  = L"https://nopi.ng/reggarf";
 
 enum WidgetId : int {
     W_NONE = 0,
@@ -45,24 +46,26 @@ enum WidgetId : int {
     W_CARD_POTATO,
     W_CARD_FULL_QUALITY,
     W_CARD_COMP,
-    W_CARD_LATENCY,
+    W_CARD_BOOST,
     W_CARD_REVERT,
-    W_BTN_4X3,
     W_BTN_APPLY,
+    W_BTN_4X3_ON,
+    W_BTN_4X3_OFF,
     W_BTN_REFRESH,
     W_BTN_CLOSE_APPS,
-    W_BTN_NOPING,
+    W_BTN_PLAY,
     W_DROP_FULLSCREEN,
     W_DROP_VRAM,
+    W_DROP_SCALE,
     W_FOOT_FAQ,
     W_FOOT_SYSTEM,
     W_FOOT_REVERT,
+    W_FOOT_NETRESET,
     W_FOOT_GITHUB
 };
 
 enum MenuCmdId : int {
     M_RES_AUTO = 2001,
-    M_RES_4X3,
     M_RES_1080,
     M_RES_1440,
     M_RES_UW,
@@ -78,7 +81,13 @@ enum MenuCmdId : int {
     M_VRAM_1024,
     M_VRAM_2048,
     M_VRAM_3072,
-    M_VRAM_4096
+    M_VRAM_4096,
+    M_SCALE_AUTO = 2301,
+    M_SCALE_50,
+    M_SCALE_60,
+    M_SCALE_70,
+    M_SCALE_85,
+    M_SCALE_100
 };
 
 constexpr int IDC_EDIT_RES  = 301;
@@ -109,18 +118,22 @@ struct AppState {
     bool tracking_mouse = false;
     bool rob_running = false;
     bool steam_running = false;
+    bool display_4x3_active = false;
+    bool auto_restore_armed = false;
+    bool saw_game_running = false;
 
     int selected_card = W_CARD_POTATO;
     int hover_id = W_NONE;
 
     std::string res_choice = "Auto";
-    bool stretch_4x3 = false;
     bool exclusive_fs = true;
     int vram_override_mb = 0; // 0 = Auto (DXGI)
+    double render_scale_override = 0.0; // 0.0 = Profile default
 
     std::vector<RectFBox> hit_boxes;
     Gdiplus::RectF header_card_rect{};
     Gdiplus::RectF res_input_box{};
+    Gdiplus::RectF card43_rect{};
     Gdiplus::RectF log_box_rect{};
 } st;
 
@@ -165,6 +178,7 @@ void append_log_ui(const std::string& msg) {
 void refresh_process_status() {
     st.rob_running = winu::is_process_running(L"rob run.exe");
     st.steam_running = winu::is_process_running(L"steam.exe");
+    st.display_4x3_active = winu::is_display_stretched_4x3();
     if (st.hwnd) InvalidateRect(st.hwnd, nullptr, FALSE);
 }
 
@@ -199,49 +213,47 @@ void run_async(const std::string& label, Fn&& fn) {
 
 void execute_selected_action() {
     std::string res_txt = get_res_input_text();
-    std::string low_res = winu::to_lower(res_txt);
-    bool use_4x3 = (low_res.rfind("4:3", 0) == 0 || low_res == "4x3");
-    if (use_4x3) res_txt = "4:3 (Auto)";
-    bool excl = st.exclusive_fs || use_4x3;
+    bool excl = st.exclusive_fs;
     int vram = st.vram_override_mb;
+    double rscale = st.render_scale_override;
 
     if (st.selected_card == W_CARD_POTATO) {
-        run_async("Apply Potato Max FPS", [res_txt, use_4x3, excl, vram]() {
+        run_async("Apply Potato Max FPS", [res_txt, excl, vram, rscale]() {
             robopt::UserOptions opts;
             opts.profile = robopt::Profile::Potato;
             opts.custom_resolution = res_txt;
-            opts.stretch_4x3 = use_4x3;
             opts.exclusive_fullscreen = excl;
             opts.vram_budget_override_mb = vram;
+            opts.render_scale_override = rscale;
             robopt::apply_user_optimization(opts, st.backup_root, post_log);
         });
     } else if (st.selected_card == W_CARD_FULL_QUALITY) {
-        run_async("Apply Max FPS (Full Quality)", [res_txt, use_4x3, excl, vram]() {
+        run_async("Apply Max FPS (Full Quality)", [res_txt, excl, vram, rscale]() {
             robopt::UserOptions opts;
             opts.profile = robopt::Profile::FullQuality;
             opts.custom_resolution = res_txt;
-            opts.stretch_4x3 = use_4x3;
             opts.exclusive_fullscreen = excl;
             opts.vram_budget_override_mb = vram;
+            opts.render_scale_override = rscale;
             robopt::apply_user_optimization(opts, st.backup_root, post_log);
         });
     } else if (st.selected_card == W_CARD_COMP) {
-        run_async("Apply Competitive Max FPS", [res_txt, use_4x3, excl, vram]() {
+        run_async("Apply Competitive Max FPS", [res_txt, excl, vram, rscale]() {
             robopt::UserOptions opts;
             opts.profile = robopt::Profile::Competitive;
             opts.custom_resolution = res_txt;
-            opts.stretch_4x3 = use_4x3;
             opts.exclusive_fullscreen = excl;
             opts.vram_budget_override_mb = vram;
+            opts.render_scale_override = rscale;
             robopt::apply_user_optimization(opts, st.backup_root, post_log);
         });
-    } else if (st.selected_card == W_CARD_LATENCY) {
-        run_async("Apply System & CPU Latency Boost (UAC)", []() {
+    } else if (st.selected_card == W_CARD_BOOST) {
+        run_async("Apply System FPS Boost (UAC)", []() {
             robopt::apply_admin_tweaks(st.backup_root, post_log);
         });
     } else if (st.selected_card == W_CARD_REVERT) {
         if (MessageBoxW(st.hwnd,
-                        L"Revert all ROB RUN optimizations (game settings, Windows GPU/Game Mode, power plan, network adapter, and admin tweaks)?",
+                        L"Revert all ROB RUN optimizations (game settings, display scaling, Windows GPU/Game Mode, power plan, and admin FPS tweaks)?",
                         L"Confirm Full Revert", MB_YESNO | MB_ICONQUESTION) == IDYES) {
             run_async("Revert All Settings", []() {
                 robopt::restore_all(st.backup_root, post_log);
@@ -287,52 +299,62 @@ void compute_layout(int cw, int ch) {
     st.hit_boxes.push_back({W_CARD_POTATO, Gdiplus::RectF(pad, card_y0, card3_w, card_h)});
     st.hit_boxes.push_back({W_CARD_FULL_QUALITY, Gdiplus::RectF(pad + card3_w + gap3, card_y0, card3_w, card_h)});
     st.hit_boxes.push_back({W_CARD_COMP, Gdiplus::RectF(pad + (card3_w + gap3) * 2.0f, card_y0, card3_w, card_h)});
-    st.hit_boxes.push_back({W_CARD_LATENCY, Gdiplus::RectF(pad, card_y0 + card_h + gap, card2_w, card_h)});
+    st.hit_boxes.push_back({W_CARD_BOOST, Gdiplus::RectF(pad, card_y0 + card_h + gap, card2_w, card_h)});
     st.hit_boxes.push_back({W_CARD_REVERT, Gdiplus::RectF(pad + card2_w + gap, card_y0 + card_h + gap, card2_w, card_h)});
 
-    // Section 2: Custom resolution + 4:3 Stretch + Apply
-    float sec2_y = card_y0 + (card_h * 2.0f + gap) + 18.0f;
-    float input_y = sec2_y + 22.0f;
-    float apply_w = 78.0f;
-    float btn43_w = 96.0f;
-    float input_w = w - btn43_w - apply_w - 16.0f;
-    float input_h = 38.0f;
+    // Section 2: Custom resolution + Apply FPS
+    float sec2_y = card_y0 + (card_h * 2.0f + gap) + 16.0f;
+    float input_y = sec2_y + 20.0f;
+    float apply_w = 96.0f;
+    float input_w = w - apply_w - 8.0f;
+    float input_h = 36.0f;
     st.res_input_box = Gdiplus::RectF(pad, input_y, input_w, input_h);
-    st.hit_boxes.push_back({W_BTN_4X3, Gdiplus::RectF(pad + input_w + 8.0f, input_y, btn43_w, input_h)});
-    st.hit_boxes.push_back({W_BTN_APPLY, Gdiplus::RectF(pad + input_w + 8.0f + btn43_w + 8.0f, input_y, apply_w, input_h)});
+    st.hit_boxes.push_back({W_BTN_APPLY, Gdiplus::RectF(pad + input_w + 8.0f, input_y, apply_w, input_h)});
 
-    // Section 3: System & Latency card
-    float footer_h = 46.0f;
-    float footer_y = static_cast<float>(ch) - pad - footer_h;
-    float sys_y = input_y + input_h + 16.0f;
-    float sys_h = std::max(210.0f, footer_y - sys_y - 12.0f);
-
+    // Section 3: Separate 4:3 Stretched (No Black Bars) card
+    float c43_y = input_y + input_h + 12.0f;
+    float c43_h = 72.0f;
+    st.card43_rect = Gdiplus::RectF(pad, c43_y, w, c43_h);
     float inner_x = pad + 14.0f;
     float inner_w = w - 28.0f;
-    float btn_row_y = sys_y + 38.0f;
-    float ref_w = 70.0f;
-    float noping_w = 132.0f;
+    float b43_w = 88.0f;
+    float b43_y = c43_y + 32.0f;
+    st.hit_boxes.push_back({W_BTN_4X3_OFF, Gdiplus::RectF(inner_x + inner_w - b43_w, b43_y, b43_w, 30.0f)});
+    st.hit_boxes.push_back({W_BTN_4X3_ON, Gdiplus::RectF(inner_x + inner_w - b43_w * 2.0f - 8.0f, b43_y, b43_w, 30.0f)});
+
+    // Section 4: System & Display card
+    float footer_h = 46.0f;
+    float footer_y = static_cast<float>(ch) - pad - footer_h;
+    float sys_y = c43_y + c43_h + 12.0f;
+    float sys_h = std::max(246.0f, footer_y - sys_y - 12.0f);
+
+    float btn_row_y = sys_y + 36.0f;
+    float ref_w = 76.0f;
+    float play_w = 136.0f;
     float gap_btn = 8.0f;
-    float close_w = inner_w - ref_w - noping_w - gap_btn * 2.0f;
-    st.hit_boxes.push_back({W_BTN_REFRESH, Gdiplus::RectF(inner_x, btn_row_y, ref_w, 36.0f)});
-    st.hit_boxes.push_back({W_BTN_CLOSE_APPS, Gdiplus::RectF(inner_x + ref_w + gap_btn, btn_row_y, close_w, 36.0f)});
-    st.hit_boxes.push_back({W_BTN_NOPING, Gdiplus::RectF(inner_x + ref_w + gap_btn + close_w + gap_btn, btn_row_y, noping_w, 36.0f)});
+    float close_w = inner_w - ref_w - play_w - gap_btn * 2.0f;
+    st.hit_boxes.push_back({W_BTN_REFRESH, Gdiplus::RectF(inner_x, btn_row_y, ref_w, 34.0f)});
+    st.hit_boxes.push_back({W_BTN_CLOSE_APPS, Gdiplus::RectF(inner_x + ref_w + gap_btn, btn_row_y, close_w, 34.0f)});
+    st.hit_boxes.push_back({W_BTN_PLAY, Gdiplus::RectF(inner_x + ref_w + gap_btn + close_w + gap_btn, btn_row_y, play_w, 34.0f)});
 
     float label_w = 104.0f;
     float drop_w = inner_w - label_w;
-    float drop1_y = btn_row_y + 46.0f;
-    float drop2_y = drop1_y + 40.0f;
-    st.hit_boxes.push_back({W_DROP_FULLSCREEN, Gdiplus::RectF(inner_x + label_w, drop1_y, drop_w, 32.0f)});
-    st.hit_boxes.push_back({W_DROP_VRAM, Gdiplus::RectF(inner_x + label_w, drop2_y, drop_w, 32.0f)});
+    float drop1_y = btn_row_y + 42.0f;
+    float drop2_y = drop1_y + 36.0f;
+    float drop3_y = drop2_y + 36.0f;
+    st.hit_boxes.push_back({W_DROP_FULLSCREEN, Gdiplus::RectF(inner_x + label_w, drop1_y, drop_w, 30.0f)});
+    st.hit_boxes.push_back({W_DROP_VRAM, Gdiplus::RectF(inner_x + label_w, drop2_y, drop_w, 30.0f)});
+    st.hit_boxes.push_back({W_DROP_SCALE, Gdiplus::RectF(inner_x + label_w, drop3_y, drop_w, 30.0f)});
 
-    float log_y = drop2_y + 42.0f;
-    float log_h = std::max(54.0f, (sys_y + sys_h - 12.0f) - log_y);
+    float log_y = drop3_y + 36.0f;
+    float log_h = std::max(54.0f, (sys_y + sys_h - 10.0f) - log_y);
     st.log_box_rect = Gdiplus::RectF(inner_x, log_y, inner_w, log_h);
 
     // Footer links
     st.hit_boxes.push_back({W_FOOT_FAQ, Gdiplus::RectF(pad + 14.0f, footer_y + 8.0f, 44.0f, 30.0f)});
     st.hit_boxes.push_back({W_FOOT_SYSTEM, Gdiplus::RectF(pad + 64.0f, footer_y + 8.0f, 62.0f, 30.0f)});
     st.hit_boxes.push_back({W_FOOT_REVERT, Gdiplus::RectF(pad + 132.0f, footer_y + 8.0f, 58.0f, 30.0f)});
+    st.hit_boxes.push_back({W_FOOT_NETRESET, Gdiplus::RectF(pad + 196.0f, footer_y + 8.0f, 74.0f, 30.0f)});
     st.hit_boxes.push_back({W_FOOT_GITHUB, Gdiplus::RectF(pad + w - 74.0f, footer_y + 8.0f, 62.0f, 30.0f)});
 
     if (st.edit_res) {
@@ -485,10 +507,10 @@ void paint_ui(HDC hdc, int cw, int ch) {
 
     struct CardDef { int id; const wchar_t* title; const wchar_t* sub; bool compact; };
     const CardDef cards[] = {
-        {W_CARD_POTATO, L"Potato Max FPS", L"0.7X \x00B7 NO FX/GRASS \x00B7 MAX", true},
+        {W_CARD_POTATO, L"Potato Max FPS", L"0.6X \x00B7 NO FX/GRASS \x00B7 MAX", true},
         {W_CARD_FULL_QUALITY, L"Max FPS Quality", L"1.0X \x00B7 SMAA \x00B7 FULL TEX", true},
         {W_CARD_COMP, L"Competitive FPS", L"1.0X \x00B7 NO FX/GRASS \x00B7 CLEAR", true},
-        {W_CARD_LATENCY, L"System Boost", L"ALL GAMES \x00B7 CPU \x00B7 GPU \x00B7 TIMER", false},
+        {W_CARD_BOOST, L"System Boost", L"ALL GAMES \x00B7 CPU \x00B7 GPU \x00B7 TIMER", false},
         {W_CARD_REVERT, L"Revert All", L"RESTORE \x00B7 DEFAULTS", false}
     };
     for (const auto& c : cards) {
@@ -503,9 +525,9 @@ void paint_ui(HDC hdc, int cw, int ch) {
         g.DrawString(c.sub, -1, c.compact ? &f_card3_s : &f_card_s, Gdiplus::RectF(cr.X + pad_l, cr.Y + 34.0f, cr.Width - pad_w, 16.0f), &sf_left, &br_muted);
     }
 
-    // Section 2: Custom Resolution
-    float sec2_y = st.res_input_box.Y - 22.0f;
-    const wchar_t* sec2_lbl = L"C U S T O M   R E S O L U T I O N";
+    // Section 2: Custom Resolution + Apply FPS
+    float sec2_y = st.res_input_box.Y - 20.0f;
+    const wchar_t* sec2_lbl = L"F P S   R E S O L U T I O N";
     float sec2_w = measure_text_w(g, sec2_lbl, f_sec, sf_left);
     g.DrawString(sec2_lbl, -1, &f_sec, Gdiplus::RectF(pad, sec2_y, sec2_w + 8.0f, 16.0f), &sf_left, &br_muted);
     {
@@ -517,31 +539,62 @@ void paint_ui(HDC hdc, int cw, int ch) {
     fill_round_rect(g, st.res_input_box, 10.0f, gp(t.input_bg));
     stroke_round_rect(g, st.res_input_box, 10.0f, gp(t.border));
 
-    Gdiplus::RectF b43_r = find_box(W_BTN_4X3);
-    bool b43_hov = (st.hover_id == W_BTN_4X3);
-    fill_round_rect(g, b43_r, 10.0f, gp(st.stretch_4x3 ? t.card_alt : (b43_hov ? t.card_alt : t.input_bg)));
-    stroke_round_rect(g, b43_r, 10.0f, gp(st.stretch_4x3 ? t.status_ok : (b43_hov ? t.text_muted : t.border)), st.stretch_4x3 ? 1.5f : 1.0f);
-    Gdiplus::SolidBrush br_4x3(gp(st.stretch_4x3 ? t.status_ok : t.text_muted));
-    g.DrawString(st.stretch_4x3 ? L"4:3 ON" : L"4:3 No Bars", -1, &f_ui, b43_r, &sf_center, &br_4x3);
-
     Gdiplus::RectF apply_r = find_box(W_BTN_APPLY);
     Gdiplus::Color apply_bg = gp(st.busy ? t.border : t.cta_bg);
     fill_round_rect(g, apply_r, 10.0f, apply_bg);
     Gdiplus::SolidBrush br_cta_fg(gp(t.cta_fg));
-    g.DrawString(st.busy ? L"..." : L"Apply", -1, &f_btn, apply_r, &sf_center, &br_cta_fg);
+    g.DrawString(st.busy ? L"..." : L"Apply FPS", -1, &f_btn, apply_r, &sf_center, &br_cta_fg);
 
-    // Section 3: System & Latency container
+    // Section 3: Separate 4:3 Stretched (No Black Bars) card
+    float inner_x = pad + 14.0f;
+    float inner_w = w - 28.0f;
+    fill_round_rect(g, st.card43_rect, 12.0f, gp(t.card));
+    stroke_round_rect(g, st.card43_rect, 12.0f, gp(st.display_4x3_active ? t.status_ok : t.border), st.display_4x3_active ? 1.3f : 1.0f);
+
+    const wchar_t* lbl43_hdr = L"4 : 3   S T R E T C H E D   ( N O   B L A C K   B A R S )";
+    float w43_hdr = measure_text_w(g, lbl43_hdr, f_sec, sf_left);
+    g.DrawString(lbl43_hdr, -1, &f_sec, Gdiplus::RectF(inner_x, st.card43_rect.Y + 9.0f, w43_hdr + 8.0f, 16.0f), &sf_left, &br_muted);
+
+    const wchar_t* st43_txt = st.display_4x3_active ? L"4:3 ON" : L"NATIVE";
+    float st43_w = measure_text_w(g, st43_txt, f_sec, sf_right);
+    {
+        Gdiplus::Pen div_pen(gp(t.divider), 1.0f);
+        float lx1 = inner_x + w43_hdr + 8.0f;
+        float lx2 = inner_x + inner_w - st43_w - 8.0f;
+        if (lx2 > lx1 + 6.0f) g.DrawLine(&div_pen, lx1, st.card43_rect.Y + 17.0f, lx2, st.card43_rect.Y + 17.0f);
+    }
+    Gdiplus::SolidBrush br43_st(gp(st.display_4x3_active ? t.status_ok : t.text_muted));
+    g.DrawString(st43_txt, -1, &f_sec, Gdiplus::RectF(inner_x + inner_w - st43_w - 4.0f, st.card43_rect.Y + 9.0f, st43_w + 4.0f, 16.0f), &sf_right, &br43_st);
+
+    int w43 = 1440, h43 = 1080, hz43 = 60;
+    winu::compute_auto_4x3_resolution(w43, h43, &hz43);
+    std::wstring auto43_lbl = L"Auto: " + std::to_wstring(w43) + L"x" + std::to_wstring(h43) + L" @ " + std::to_wstring(hz43) + L"Hz";
+    g.DrawString(auto43_lbl.c_str(), -1, &f_ui, Gdiplus::RectF(inner_x, st.card43_rect.Y + 32.0f, inner_w - 192.0f, 30.0f), &sf_left, &br_text);
+
+    Gdiplus::RectF b43_on = find_box(W_BTN_4X3_ON);
+    bool b43on_hov = (st.hover_id == W_BTN_4X3_ON);
+    fill_round_rect(g, b43_on, 8.0f, gp(st.display_4x3_active ? t.card_alt : (b43on_hov ? t.card_alt : t.input_bg)));
+    stroke_round_rect(g, b43_on, 8.0f, gp(st.display_4x3_active ? t.status_ok : (b43on_hov ? t.text_muted : t.border)), st.display_4x3_active ? 1.5f : 1.0f);
+    Gdiplus::SolidBrush br43_on(gp(st.display_4x3_active ? t.status_ok : t.text));
+    g.DrawString(L"4:3 ON", -1, &f_btn, b43_on, &sf_center, &br43_on);
+
+    Gdiplus::RectF b43_off = find_box(W_BTN_4X3_OFF);
+    bool b43off_hov = (st.hover_id == W_BTN_4X3_OFF);
+    fill_round_rect(g, b43_off, 8.0f, gp(!st.display_4x3_active ? t.card_alt : (b43off_hov ? t.card_alt : t.input_bg)));
+    stroke_round_rect(g, b43_off, 8.0f, gp(!st.display_4x3_active ? t.border_active : (b43off_hov ? t.text_muted : t.border)), !st.display_4x3_active ? 1.3f : 1.0f);
+    Gdiplus::SolidBrush br43_off(gp(!st.display_4x3_active ? t.text : t.text_muted));
+    g.DrawString(L"4:3 OFF", -1, &f_btn, b43_off, &sf_center, &br43_off);
+
+    // Section 4: System & Display container
     float footer_h = 46.0f;
     float footer_y = static_cast<float>(ch) - pad - footer_h;
-    float sys_y = st.res_input_box.Y + st.res_input_box.Height + 16.0f;
-    float sys_h = std::max(210.0f, footer_y - sys_y - 12.0f);
+    float sys_y = st.card43_rect.Y + st.card43_rect.Height + 12.0f;
+    float sys_h = std::max(246.0f, footer_y - sys_y - 12.0f);
     Gdiplus::RectF sys_r(pad, sys_y, w, sys_h);
     fill_round_rect(g, sys_r, 12.0f, gp(t.card));
     stroke_round_rect(g, sys_r, 12.0f, gp(t.border));
 
-    float inner_x = pad + 14.0f;
-    float inner_w = w - 28.0f;
-    const wchar_t* sec3_lbl = L"S Y S T E M   &   L A T E N C Y";
+    const wchar_t* sec3_lbl = L"S Y S T E M   &   D I S P L A Y";
     float sec3_w = measure_text_w(g, sec3_lbl, f_sec, sf_left);
     g.DrawString(sec3_lbl, -1, &f_sec, Gdiplus::RectF(inner_x, sys_y + 12.0f, sec3_w + 8.0f, 16.0f), &sf_left, &br_muted);
 
@@ -557,7 +610,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     Gdiplus::SolidBrush br_status(gp(ready ? t.status_ok : t.status_warn));
     g.DrawString(st_txt, -1, &f_sec, Gdiplus::RectF(inner_x + inner_w - st_w - 6.0f, sys_y + 12.0f, st_w + 6.0f, 16.0f), &sf_right, &br_status);
 
-    // Refresh, Close Apps & Low Ping (NoPing) row
+    // Refresh, Close Apps & Play row
     Gdiplus::RectF ref_r = find_box(W_BTN_REFRESH);
     fill_round_rect(g, ref_r, 9.0f, gp(st.hover_id == W_BTN_REFRESH ? t.card_alt : t.input_bg));
     stroke_round_rect(g, ref_r, 9.0f, gp(t.border));
@@ -567,22 +620,23 @@ void paint_ui(HDC hdc, int cw, int ch) {
     fill_round_rect(g, close_r, 9.0f, gp(ready ? t.card_alt : t.cta_bg));
     if (ready) stroke_round_rect(g, close_r, 9.0f, gp(t.border));
     Gdiplus::SolidBrush br_close_fg(gp(ready ? t.text_muted : t.cta_fg));
-    g.DrawString(ready ? L"Game & Steam Closed" : L"Close Game & Steam", -1, &f_btn, close_r, &sf_center, &br_close_fg);
+    g.DrawString(ready ? L"Apps Closed" : L"Close Game & Steam", -1, &f_btn, close_r, &sf_center, &br_close_fg);
 
-    Gdiplus::RectF np_r = find_box(W_BTN_NOPING);
-    bool np_hov = (st.hover_id == W_BTN_NOPING);
-    Gdiplus::SolidBrush br_noping(gp(t.status_ok));
-    fill_round_rect(g, np_r, 9.0f, gp(np_hov ? t.card_alt : t.input_bg));
-    stroke_round_rect(g, np_r, 9.0f, gp(np_hov ? t.status_ok : t.border), np_hov ? 1.3f : 1.0f);
-    g.DrawString(L"NoPing \x00B7 Low Ping", -1, &f_btn, np_r, &sf_center, &br_noping);
+    Gdiplus::RectF play_r = find_box(W_BTN_PLAY);
+    bool play_hov = (st.hover_id == W_BTN_PLAY);
+    fill_round_rect(g, play_r, 9.0f, gp(play_hov ? t.card_alt : t.input_bg));
+    stroke_round_rect(g, play_r, 9.0f, gp(st.display_4x3_active ? t.status_ok : t.border), st.display_4x3_active ? 1.3f : 1.0f);
+    Gdiplus::SolidBrush br_play(gp(st.display_4x3_active ? t.status_ok : t.text));
+    g.DrawString(st.display_4x3_active ? L"Play 4:3" : L"Play ROB RUN", -1, &f_btn, play_r, &sf_center, &br_play);
 
     // Option dropdown rows
     Gdiplus::RectF d1 = find_box(W_DROP_FULLSCREEN);
     Gdiplus::RectF d2 = find_box(W_DROP_VRAM);
+    Gdiplus::RectF d3 = find_box(W_DROP_SCALE);
     g.DrawString(L"Fullscreen", -1, &f_ui, Gdiplus::RectF(inner_x, d1.Y, 96.0f, d1.Height), &sf_left, &br_muted);
     fill_round_rect(g, d1, 8.0f, gp(st.hover_id == W_DROP_FULLSCREEN ? t.card_alt : t.input_bg));
     stroke_round_rect(g, d1, 8.0f, gp(t.border));
-    g.DrawString(st.exclusive_fs ? L"Exclusive (Low Latency)" : L"Borderless Window", -1, &f_ui,
+    g.DrawString(st.exclusive_fs ? L"Exclusive Fullscreen" : L"Borderless Window", -1, &f_ui,
                  Gdiplus::RectF(d1.X + 12.0f, d1.Y, d1.Width - 28.0f, d1.Height), &sf_left, &br_text);
     draw_chevron(g, d1.X + d1.Width - 14.0f, d1.Y + d1.Height / 2.0f, gp(t.text_muted));
 
@@ -595,6 +649,20 @@ void paint_ui(HDC hdc, int cw, int ch) {
     g.DrawString(vram_lbl.c_str(), -1, &f_ui,
                  Gdiplus::RectF(d2.X + 12.0f, d2.Y, d2.Width - 28.0f, d2.Height), &sf_left, &br_text);
     draw_chevron(g, d2.X + d2.Width - 14.0f, d2.Y + d2.Height / 2.0f, gp(t.text_muted));
+
+    g.DrawString(L"Render Scale", -1, &f_ui, Gdiplus::RectF(inner_x, d3.Y, 96.0f, d3.Height), &sf_left, &br_muted);
+    fill_round_rect(g, d3, 8.0f, gp(st.hover_id == W_DROP_SCALE ? t.card_alt : t.input_bg));
+    stroke_round_rect(g, d3, 8.0f, gp(t.border));
+    std::wstring scale_lbl = L"Auto (Profile Default)";
+    if (st.render_scale_override > 0.0) {
+        wchar_t sbuf[32]{};
+        swprintf(sbuf, 32, L"%.2fx%s", st.render_scale_override,
+                 (st.render_scale_override <= 0.55 ? L" (Ultra Max FPS)" : L""));
+        scale_lbl = sbuf;
+    }
+    g.DrawString(scale_lbl.c_str(), -1, &f_ui,
+                 Gdiplus::RectF(d3.X + 12.0f, d3.Y, d3.Width - 28.0f, d3.Height), &sf_left, &br_text);
+    draw_chevron(g, d3.X + d3.Width - 14.0f, d3.Y + d3.Height / 2.0f, gp(t.text_muted));
 
     // Log box frame
     fill_round_rect(g, st.log_box_rect, 9.0f, gp(t.input_bg));
@@ -613,6 +681,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     draw_foot_link(W_FOOT_FAQ, L"FAQ");
     draw_foot_link(W_FOOT_SYSTEM, L"System");
     draw_foot_link(W_FOOT_REVERT, L"Revert");
+    draw_foot_link(W_FOOT_NETRESET, L"Reset Net");
     draw_foot_link(W_FOOT_GITHUB, L"GitHub");
 
     // Subtle 1px outer frame border for frameless window crispness
@@ -644,12 +713,7 @@ void show_popup_menu(HWND hwnd, int widget_id) {
 
     HMENU menu = CreatePopupMenu();
     if (widget_id == W_HEADER_RES) {
-        int w43 = 1440, h43 = 1080, hz43 = 60;
-        winu::compute_auto_4x3_resolution(w43, h43, &hz43);
-        std::wstring lbl43 = L"4:3 Stretched (Auto: " + std::to_wstring(w43) + L"x" + std::to_wstring(h43) + L")";
         AppendMenuW(menu, MF_STRING, M_RES_AUTO, L"Auto (Native)");
-        AppendMenuW(menu, MF_STRING, M_RES_4X3, lbl43.c_str());
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, M_RES_1080, L"1920x1080");
         AppendMenuW(menu, MF_STRING, M_RES_1440, L"2560x1440");
         AppendMenuW(menu, MF_STRING, M_RES_UW, L"3440x1440 (Ultrawide)");
@@ -659,7 +723,7 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         AppendMenuW(menu, MF_STRING, M_RES_1440S, L"1440x1080 (4:3)");
         AppendMenuW(menu, MF_STRING, M_RES_1280S, L"1280x960 (4:3)");
     } else if (widget_id == W_DROP_FULLSCREEN) {
-        AppendMenuW(menu, MF_STRING, M_FS_EXCL, L"Exclusive (Low Latency)");
+        AppendMenuW(menu, MF_STRING, M_FS_EXCL, L"Exclusive Fullscreen");
         AppendMenuW(menu, MF_STRING, M_FS_BORD, L"Borderless Window");
     } else if (widget_id == W_DROP_VRAM) {
         AppendMenuW(menu, MF_STRING, M_VRAM_AUTO, L"Auto (DXGI Detected)");
@@ -668,31 +732,28 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         AppendMenuW(menu, MF_STRING, M_VRAM_2048, L"2048 MB");
         AppendMenuW(menu, MF_STRING, M_VRAM_3072, L"3072 MB");
         AppendMenuW(menu, MF_STRING, M_VRAM_4096, L"4096 MB");
+    } else if (widget_id == W_DROP_SCALE) {
+        AppendMenuW(menu, MF_STRING, M_SCALE_AUTO, L"Auto (Profile Default)");
+        AppendMenuW(menu, MF_STRING, M_SCALE_50, L"0.50x (Ultra Max FPS)");
+        AppendMenuW(menu, MF_STRING, M_SCALE_60, L"0.60x (Potato Default)");
+        AppendMenuW(menu, MF_STRING, M_SCALE_70, L"0.70x (Fast)");
+        AppendMenuW(menu, MF_STRING, M_SCALE_85, L"0.85x (Balanced)");
+        AppendMenuW(menu, MF_STRING, M_SCALE_100, L"1.00x (Native Sharp)");
     }
 
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hwnd, nullptr);
     DestroyMenu(menu);
 
     switch (cmd) {
-        case M_RES_AUTO: st.stretch_4x3 = false; st.res_choice = "Auto"; SetWindowTextW(st.edit_res, L"Auto"); break;
-        case M_RES_4X3: {
-            int w43 = 1440, h43 = 1080, hz43 = 60;
-            winu::compute_auto_4x3_resolution(w43, h43, &hz43);
-            st.stretch_4x3 = true;
-            st.exclusive_fs = true;
-            st.res_choice = "4:3 (Auto)";
-            std::wstring txt = L"4:3 (" + std::to_wstring(w43) + L"x" + std::to_wstring(h43) + L")";
-            SetWindowTextW(st.edit_res, txt.c_str());
-            break;
-        }
-        case M_RES_1080: st.stretch_4x3 = false; st.res_choice = "1920x1080"; SetWindowTextW(st.edit_res, L"1920x1080"); break;
-        case M_RES_1440: st.stretch_4x3 = false; st.res_choice = "2560x1440"; SetWindowTextW(st.edit_res, L"2560x1440"); break;
-        case M_RES_UW:   st.stretch_4x3 = false; st.res_choice = "3440x1440"; SetWindowTextW(st.edit_res, L"3440x1440"); break;
-        case M_RES_4K:   st.stretch_4x3 = false; st.res_choice = "3840x2160"; SetWindowTextW(st.edit_res, L"3840x2160"); break;
-        case M_RES_900:  st.stretch_4x3 = false; st.res_choice = "1600x900"; SetWindowTextW(st.edit_res, L"1600x900"); break;
-        case M_RES_720:  st.stretch_4x3 = false; st.res_choice = "1280x720"; SetWindowTextW(st.edit_res, L"1280x720"); break;
-        case M_RES_1440S: st.stretch_4x3 = false; st.res_choice = "1440x1080"; SetWindowTextW(st.edit_res, L"1440x1080"); break;
-        case M_RES_1280S: st.stretch_4x3 = false; st.res_choice = "1280x960"; SetWindowTextW(st.edit_res, L"1280x960"); break;
+        case M_RES_AUTO: st.res_choice = "Auto"; SetWindowTextW(st.edit_res, L"Auto"); break;
+        case M_RES_1080: st.res_choice = "1920x1080"; SetWindowTextW(st.edit_res, L"1920x1080"); break;
+        case M_RES_1440: st.res_choice = "2560x1440"; SetWindowTextW(st.edit_res, L"2560x1440"); break;
+        case M_RES_UW:   st.res_choice = "3440x1440"; SetWindowTextW(st.edit_res, L"3440x1440"); break;
+        case M_RES_4K:   st.res_choice = "3840x2160"; SetWindowTextW(st.edit_res, L"3840x2160"); break;
+        case M_RES_900:  st.res_choice = "1600x900"; SetWindowTextW(st.edit_res, L"1600x900"); break;
+        case M_RES_720:  st.res_choice = "1280x720"; SetWindowTextW(st.edit_res, L"1280x720"); break;
+        case M_RES_1440S: st.res_choice = "1440x1080"; SetWindowTextW(st.edit_res, L"1440x1080"); break;
+        case M_RES_1280S: st.res_choice = "1280x960"; SetWindowTextW(st.edit_res, L"1280x960"); break;
         case M_FS_EXCL: st.exclusive_fs = true; break;
         case M_FS_BORD: st.exclusive_fs = false; break;
         case M_VRAM_AUTO: st.vram_override_mb = 0; break;
@@ -701,6 +762,12 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         case M_VRAM_2048: st.vram_override_mb = 2048; break;
         case M_VRAM_3072: st.vram_override_mb = 3072; break;
         case M_VRAM_4096: st.vram_override_mb = 4096; break;
+        case M_SCALE_AUTO: st.render_scale_override = 0.0; break;
+        case M_SCALE_50:   st.render_scale_override = 0.5; break;
+        case M_SCALE_60:   st.render_scale_override = 0.6; break;
+        case M_SCALE_70:   st.render_scale_override = 0.7; break;
+        case M_SCALE_85:   st.render_scale_override = 0.85; break;
+        case M_SCALE_100:  st.render_scale_override = 1.0; break;
     }
     InvalidateRect(hwnd, nullptr, FALSE);
 }
@@ -798,7 +865,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_GETMINMAXINFO: {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
             mmi->ptMinTrackSize.x = 476;
-            mmi->ptMinTrackSize.y = 670;
+            mmi->ptMinTrackSize.y = 756;
             HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
             MONITORINFO mi{};
             mi.cbSize = sizeof(mi);
@@ -881,30 +948,23 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(hwnd, nullptr, TRUE);
                 InvalidateRect(st.edit_res, nullptr, TRUE);
                 InvalidateRect(st.edit_log, nullptr, TRUE);
-            } else if (hit == W_HEADER_RES || hit == W_DROP_FULLSCREEN || hit == W_DROP_VRAM) {
+            } else if (hit == W_HEADER_RES || hit == W_DROP_FULLSCREEN || hit == W_DROP_VRAM || hit == W_DROP_SCALE) {
                 show_popup_menu(hwnd, hit);
-            } else if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
+            } else if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_BOOST || hit == W_CARD_REVERT) {
                 st.selected_card = hit;
                 InvalidateRect(hwnd, nullptr, FALSE);
-            } else if (hit == W_BTN_4X3) {
-                st.stretch_4x3 = !st.stretch_4x3;
-                if (st.stretch_4x3) {
-                    int nat_w = 1920, nat_h = 1080, hz = 60;
-                    winu::get_monitor_native_resolution(nat_w, nat_h, &hz);
-                    int w43 = 1440, h43 = 1080, hz43 = hz;
-                    winu::compute_auto_4x3_resolution(w43, h43, &hz43);
-                    st.exclusive_fs = true;
-                    st.res_choice = "4:3 (Auto)";
-                    std::wstring txt = L"4:3 (" + std::to_wstring(w43) + L"x" + std::to_wstring(h43) + L")";
-                    SetWindowTextW(st.edit_res, txt.c_str());
-                    append_log_ui("[UI] 4:3 Stretched (No Black Bars) ON -> " + std::to_string(w43) + "x" + std::to_string(h43) +
-                                  " @ " + std::to_string(hz43) + "Hz (monitor " + std::to_string(nat_w) + "x" + std::to_string(nat_h) + ")");
-                } else {
-                    st.res_choice = "Auto";
-                    SetWindowTextW(st.edit_res, L"Auto");
-                    append_log_ui("[UI] 4:3 Stretched OFF -> Auto (Native monitor resolution).");
+            } else if (hit == W_BTN_4X3_ON) {
+                if (!st.busy) {
+                    run_async("Apply 4:3 Stretched (ON)", []() {
+                        robopt::apply_4x3_stretched(st.backup_root, true, post_log);
+                    });
                 }
-                InvalidateRect(hwnd, nullptr, FALSE);
+            } else if (hit == W_BTN_4X3_OFF) {
+                if (!st.busy) {
+                    run_async("Turn 4:3 Stretched (OFF)", []() {
+                        robopt::disable_4x3_stretched(st.backup_root, post_log);
+                    });
+                }
             } else if (hit == W_BTN_APPLY) {
                 if (!st.busy) execute_selected_action();
             } else if (hit == W_BTN_REFRESH) {
@@ -918,17 +978,26 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         run_async("Close Game & Steam", []() { winu::close_game_and_steam(post_log); });
                     }
                 }
-            } else if (hit == W_BTN_NOPING) {
-                append_log_ui("[UI] Opening Low Network Latency (NoPing): https://nopi.ng/reggarf");
-                ShellExecuteW(hwnd, L"open", kNoPingUrl, nullptr, nullptr, SW_SHOWNORMAL);
+            } else if (hit == W_BTN_PLAY) {
+                if (!st.busy) {
+                    if (st.display_4x3_active) {
+                        st.auto_restore_armed = true;
+                        st.saw_game_running = false;
+                        SetTimer(hwnd, IDT_WATCH_GAME, 2000, nullptr);
+                        append_log_ui("[UI] Launching ROB RUN in 4:3 Stretched (native resolution auto-restores on exit).");
+                    } else {
+                        append_log_ui("[UI] Launching ROB RUN via Steam...");
+                    }
+                    ShellExecuteW(hwnd, L"open", L"steam://rungameid/4262460", nullptr, nullptr, SW_SHOWNORMAL);
+                    refresh_process_status();
+                }
             } else if (hit == W_FOOT_FAQ) {
                 MessageBoxW(hwnd,
                     L"• 100% Easy Anti-Cheat safe: zero game binaries or ROB RUN_Data files are modified.\n"
-                    L"• ROB RUN + All Games: 'System Boost' tunes CPU scheduling (0x26), sub-ms timers, GPU HAGS, MMCSS & Power Throttling globally (without altering network/NIC settings).\n"
-                    L"• Universal PC support: any Windows 10/11 PC, NVIDIA/AMD/Intel GPU, any Steam library drive, and any monitor.\n"
-                    L"• One-time setup: nothing runs in the background or on every Steam launch.\n"
-                    L"• Backups are saved safely so 'Revert All' restores every setting cleanly.\n"
-                    L"• Tip: If turning camera causes FPS drops, set mouse polling rate to 1000 Hz or 500 Hz and set GPU Low Latency Mode = Ultra / Anti-Lag.",
+                    L"• Pure FPS optimization: zero network, TCP, or NIC settings are ever touched.\n"
+                    L"• Separate 4:3 ON / OFF: switch to auto-detected 4:3 Stretched (no black bars) or back to native 16:9 anytime.\n"
+                    L"• ROB RUN + All Games: 'System Boost' tunes CPU scheduling (0x26), sub-ms timers, GPU HAGS, MMCSS & Power Throttling.\n"
+                    L"• Backups are saved safely so 'Revert All' restores every setting cleanly.",
                     L"RobOpt — FAQ & Tips", MB_OK | MB_ICONINFORMATION);
             } else if (hit == W_FOOT_SYSTEM) {
                 std::wstring info = winu::utf8_to_wide(robopt::get_system_summary(st.backup_root));
@@ -937,6 +1006,14 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 st.selected_card = W_CARD_REVERT;
                 InvalidateRect(hwnd, nullptr, FALSE);
                 if (!st.busy) execute_selected_action();
+            } else if (hit == W_FOOT_NETRESET) {
+                if (!st.busy && MessageBoxW(hwnd,
+                                            L"Reset TCP overrides (TcpAckFrequency/TCPNoDelay/TcpDelAckTicks), MMCSS NetworkThrottlingIndex (10), QoS NonBestEffortLimit, netsh TCP globals, Winsock, IP stack, and DNS cache back to Windows defaults (asks Admin UAC)?",
+                                            L"Reset Network to Default", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                    run_async("Reset Network to Default", []() {
+                        robopt::reset_network_defaults(st.backup_root, post_log);
+                    });
+                }
             } else if (hit == W_FOOT_GITHUB) {
                 ShellExecuteW(hwnd, L"open", kGithubUrl, nullptr, nullptr, SW_SHOWNORMAL);
             }
@@ -946,7 +1023,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int x = static_cast<short>(LOWORD(lp));
             int y = static_cast<short>(HIWORD(lp));
             int hit = hit_test_point(x, y);
-            if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_LATENCY || hit == W_CARD_REVERT) {
+            if (hit == W_CARD_POTATO || hit == W_CARD_FULL_QUALITY || hit == W_CARD_COMP || hit == W_CARD_BOOST || hit == W_CARD_REVERT) {
                 st.selected_card = hit;
                 if (!st.busy) execute_selected_action();
             }
@@ -960,6 +1037,31 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_APP_DONE: {
             st.busy = false;
             refresh_process_status();
+            if (st.display_4x3_active) {
+                st.auto_restore_armed = true;
+                st.saw_game_running = winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe");
+                SetTimer(hwnd, IDT_WATCH_GAME, 2000, nullptr);
+                append_log_ui("[UI] 4:3 Stretched active! Click 'Play 4:3' or launch ROB RUN — native res auto-restores on exit (or click '4:3 OFF').");
+            } else {
+                KillTimer(hwnd, IDT_WATCH_GAME);
+                st.auto_restore_armed = false;
+                st.saw_game_running = false;
+            }
+            return 0;
+        }
+        case WM_TIMER: {
+            if (wp == IDT_WATCH_GAME && st.auto_restore_armed) {
+                bool alive = winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe");
+                if (alive) {
+                    st.saw_game_running = true;
+                } else if (st.saw_game_running) {
+                    KillTimer(hwnd, IDT_WATCH_GAME);
+                    st.auto_restore_armed = false;
+                    st.saw_game_running = false;
+                    winu::restore_display_mode_native(append_log_ui);
+                    refresh_process_status();
+                }
+            }
             return 0;
         }
         case WM_DESTROY: {
@@ -994,7 +1096,7 @@ int run_main_window(HINSTANCE hInst, int nCmdShow, const fs::path& backup_root) 
     RegisterClassExW(&wc);
 
     const int win_w = 488;
-    const int win_h = 718;
+    const int win_h = 810;
     RECT wa{};
     int win_x = 120;
     int win_y = 80;

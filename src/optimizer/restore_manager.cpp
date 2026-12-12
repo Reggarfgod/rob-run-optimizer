@@ -5,12 +5,55 @@
 #include "optimizer/power_manager.hpp"
 #include "optimizer/system_network.hpp"
 
-#include <set>
 #include <sstream>
 
 namespace robopt {
 
 namespace j = json_mini;
+
+namespace {
+
+constexpr const wchar_t* kTcpIfBasePath    = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces";
+constexpr const wchar_t* kPschedPolicyPath = L"SOFTWARE\\Policies\\Microsoft\\Windows\\Psched";
+
+bool has_legacy_network_overrides(const fs::path& backup_dir) {
+    std::error_code ec;
+    if (fs::exists(backup_dir / "net_adapter_backup.json", ec) ||
+        fs::exists(backup_dir / "tcp_interfaces_backup.json", ec) ||
+        fs::exists(backup_dir / "netsh_tcp_backup.json", ec)) {
+        return true;
+    }
+
+    DWORD d = 0;
+    if (winu::reg_read_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"NetworkThrottlingIndex", d) && d != 10) {
+        return true;
+    }
+    if (winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit", d)) {
+        return true;
+    }
+
+    HKEY hIf = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kTcpIfBasePath, 0, KEY_ENUMERATE_SUB_KEYS, &hIf) == ERROR_SUCCESS) {
+        wchar_t sub[256];
+        bool found = false;
+        for (DWORD i = 0; !found; ++i) {
+            DWORD len = static_cast<DWORD>(sizeof(sub) / sizeof(sub[0]));
+            if (RegEnumKeyExW(hIf, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring sk = std::wstring(kTcpIfBasePath) + L"\\" + sub;
+            for (const wchar_t* val_name : {L"TcpAckFrequency", L"TCPNoDelay", L"TcpDelAckTicks"}) {
+                if (winu::reg_read_dword(HKEY_LOCAL_MACHINE, sk, val_name, d)) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        RegCloseKey(hIf);
+        if (found) return true;
+    }
+    return false;
+}
+
+} // namespace
 
 std::string get_system_summary(const fs::path& backup_root) {
     fs::path steam_root = winu::get_steam_install_path();
@@ -39,14 +82,11 @@ std::string get_system_summary(const fs::path& backup_root) {
         }
     }
 
-    auto nic_names = get_active_physical_nic_names();
-
     std::ostringstream oss;
-    oss << "RobOpt — Universal ROB RUN Optimizer (Native C++)\n\n"
+    oss << "RobOpt — Universal ROB RUN FPS Optimizer (Native C++)\n\n"
         << "GPU: " << gpu_name << " (" << vram << " MB VRAM)\n"
         << "Display (Native): " << w << "x" << h << " @ " << hz << " Hz\n"
         << "Auto 4:3 (No Bars): " << w43 << "x" << h43 << " @ " << hz43 << " Hz\n"
-        << "Active Network: " << (nic_names.empty() ? "None detected" : nic_names[0]) << "\n"
         << "Active Power Plan: " << (pp.empty() ? "Unknown" : pp) << "\n"
         << "Steam Root: " << (steam_root.empty() ? "Not found" : winu::wide_to_utf8(steam_root.wstring())) << "\n"
         << "ROB RUN Dir: " << (game_dir.empty() ? "Not found" : winu::wide_to_utf8(game_dir.wstring())) << "\n"
@@ -54,6 +94,62 @@ std::string get_system_summary(const fs::path& backup_root) {
         << "Backups Dir: " << winu::wide_to_utf8((backup_root / "backups").wstring()) << "\n"
         << "Running: ROB RUN=" << (rob_open ? "Yes" : "No") << ", Steam=" << (steam_open ? "Yes" : "No");
     return oss.str();
+}
+
+void reset_network_defaults_direct(const fs::path& backup_root, const LogFn& log) {
+    fs::path backup_dir = backup_root / "backups";
+    std::error_code ec;
+
+    // 1. Remove per-interface TCP overrides (TcpAckFrequency, TCPNoDelay, TcpDelAckTicks)
+    int removed_if_vals = 0;
+    HKEY hIf = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kTcpIfBasePath, 0, KEY_ENUMERATE_SUB_KEYS, &hIf) == ERROR_SUCCESS) {
+        wchar_t sub[256];
+        for (DWORD i = 0;; ++i) {
+            DWORD len = static_cast<DWORD>(sizeof(sub) / sizeof(sub[0]));
+            if (RegEnumKeyExW(hIf, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring sk = std::wstring(kTcpIfBasePath) + L"\\" + sub;
+            for (const wchar_t* val_name : {L"TcpAckFrequency", L"TCPNoDelay", L"TcpDelAckTicks"}) {
+                DWORD dummy = 0;
+                if (winu::reg_read_dword(HKEY_LOCAL_MACHINE, sk, val_name, dummy)) {
+                    winu::reg_delete_value(HKEY_LOCAL_MACHINE, sk, val_name);
+                    ++removed_if_vals;
+                }
+            }
+        }
+        RegCloseKey(hIf);
+    }
+    log("[ROB-NET] OK: Cleared per-interface TCP overrides (" + std::to_string(removed_if_vals) + " values removed).");
+
+    // 2. Restore Windows default MMCSS NetworkThrottlingIndex (10) & remove QoS NonBestEffortLimit
+    if (winu::reg_key_exists(HKEY_LOCAL_MACHINE, kMmcssPath)) {
+        winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"NetworkThrottlingIndex", 10);
+    }
+    winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit");
+    log("[ROB-NET] OK: Restored NetworkThrottlingIndex=10 & cleared QoS NonBestEffortLimit.");
+
+    // 3. Reset netsh TCP globals, Winsock, IP stack & DNS cache
+    winu::run_hidden_command(L"netsh int tcp set global autotuninglevel=normal");
+    winu::run_hidden_command(L"netsh int tcp set global ecncapability=default");
+    winu::run_hidden_command(L"netsh int tcp set global timestamps=default");
+    winu::run_hidden_command(L"netsh winsock reset");
+    winu::run_hidden_command(L"netsh int ip reset");
+    winu::run_hidden_command(L"ipconfig /flushdns");
+
+    fs::remove(backup_dir / "net_adapter_backup.json", ec);
+    fs::remove(backup_dir / "tcp_interfaces_backup.json", ec);
+    fs::remove(backup_dir / "netsh_tcp_backup.json", ec);
+
+    log("[ROB-NET] OK: Reset netsh TCP globals, Winsock, IP stack & DNS cache to Windows defaults (restart PC to complete).");
+}
+
+void reset_network_defaults(const fs::path& backup_root, const LogFn& log) {
+    if (winu::is_elevated()) {
+        reset_network_defaults_direct(backup_root, log);
+    } else {
+        log("[ROB-NET] Requesting Administrator (UAC) elevation to reset Windows network settings to default...");
+        run_elevated_worker(L"--worker-net-reset", backup_root, log);
+    }
 }
 
 void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
@@ -76,9 +172,6 @@ void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) 
             }
             if (const j::Value* v = b.get("SystemResponsiveness")) {
                 if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"SystemResponsiveness", static_cast<DWORD>(v->int_val));
-            }
-            if (const j::Value* v = b.get("NetworkThrottlingIndex")) {
-                if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMmcssPath, L"NetworkThrottlingIndex", static_cast<DWORD>(v->int_val));
             }
             if (winu::reg_key_exists(HKEY_LOCAL_MACHINE, kGamesTaskPath)) {
                 if (const j::Value* v = b.get("Games_GpuPriority")) {
@@ -111,81 +204,17 @@ void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) 
                 if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff");
                 else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", static_cast<DWORD>(v->int_val));
             }
-            if (const j::Value* v = b.get("NonBestEffortLimit")) {
-                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit");
-                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPschedPolicyPath, L"NonBestEffortLimit", static_cast<DWORD>(v->int_val));
+            if (const j::Value* v = b.get("AllowGameDVR")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR", static_cast<DWORD>(v->int_val));
             }
         } catch (...) { }
         fs::remove(admin_bak, ec);
-        log("[ROB-ADMIN] OK: Restored HKLM GPU scheduler, MMCSS, Power Throttling & QoS settings.");
+        log("[ROB-ADMIN] OK: Restored HKLM GPU scheduler, MMCSS & Power Throttling settings.");
     }
 
-    fs::path tcp_bak = backup_dir / "tcp_interfaces_backup.json";
-    if (winu::read_file_bytes(tcp_bak, raw)) {
-        try {
-            j::Value b = j::parse(raw);
-            for (const auto& kv : b.obj_val) {
-                std::wstring if_key = std::wstring(kTcpIfBasePath) + L"\\" + winu::utf8_to_wide(kv.first);
-                if (!winu::reg_key_exists(HKEY_LOCAL_MACHINE, if_key)) continue;
-                for (const char* name : {"TcpAckFrequency", "TCPNoDelay", "TcpDelAckTicks"}) {
-                    if (const j::Value* v = kv.second.get(name)) {
-                        std::wstring wn = winu::utf8_to_wide(name);
-                        if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, if_key, wn);
-                        else winu::reg_write_dword(HKEY_LOCAL_MACHINE, if_key, wn, static_cast<DWORD>(v->int_val));
-                    }
-                }
-            }
-        } catch (...) { }
-        fs::remove(tcp_bak, ec);
-        log("[ROB-ADMIN] OK: Restored TCP interface settings.");
-    }
-
-    fs::path netsh_bak = backup_dir / "netsh_tcp_backup.json";
-    if (winu::read_file_bytes(netsh_bak, raw)) {
-        try {
-            j::Value b = j::parse(raw);
-            if (const j::Value* v = b.get("autotuninglevel")) {
-                if (v->type == j::Type::String && !v->str_val.empty()) {
-                    winu::run_hidden_command(L"netsh int tcp set global autotuninglevel=" + winu::utf8_to_wide(v->str_val));
-                }
-            }
-            if (const j::Value* v = b.get("ecncapability")) {
-                if (v->type == j::Type::String && !v->str_val.empty()) {
-                    winu::run_hidden_command(L"netsh int tcp set global ecncapability=" + winu::utf8_to_wide(v->str_val));
-                }
-            }
-            if (const j::Value* v = b.get("timestamps")) {
-                if (v->type == j::Type::String && !v->str_val.empty()) {
-                    winu::run_hidden_command(L"netsh int tcp set global timestamps=" + winu::utf8_to_wide(v->str_val));
-                }
-            }
-        } catch (...) { }
-        fs::remove(netsh_bak, ec);
-        log("[ROB-ADMIN] OK: Restored netsh TCP global settings.");
-    }
-
-    fs::path nic_bak = backup_dir / "net_adapter_backup.json";
-    if (winu::read_file_bytes(nic_bak, raw)) {
-        std::set<std::wstring> touched_guids;
-        try {
-            j::Value arr = j::parse(raw);
-            for (const auto& item : arr.arr_val) {
-                const j::Value* sk = item.get("SubKey");
-                const j::Value* nm = item.get("Name");
-                const j::Value* vl = item.get("Value");
-                if (sk && nm && vl && sk->type == j::Type::String && nm->type == j::Type::String && vl->type == j::Type::String) {
-                    std::wstring wsk = winu::utf8_to_wide(sk->str_val);
-                    winu::reg_write_string(HKEY_LOCAL_MACHINE, wsk, winu::utf8_to_wide(nm->str_val), winu::utf8_to_wide(vl->str_val));
-                    std::wstring inst;
-                    if (winu::reg_read_string(HKEY_LOCAL_MACHINE, wsk, L"NetCfgInstanceId", inst)) {
-                        touched_guids.insert(winu::to_lower_w(inst));
-                    }
-                }
-            }
-        } catch (...) { }
-        if (!touched_guids.empty()) restart_active_net_adapters_by_guid(touched_guids);
-        fs::remove(nic_bak, ec);
-        log("[ROB-ADMIN] OK: Restored network adapter properties.");
+    if (has_legacy_network_overrides(backup_dir)) {
+        reset_network_defaults_direct(backup_root, log);
     }
 }
 
@@ -243,13 +272,21 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
             if (const j::Value* v = st.get("PowerPlanGuid")) {
                 if (v->type == j::Type::String) {
                     const j::Value* mv = st.get("PrevAcMinProc");
+                    const j::Value* xv = st.get("PrevAcMaxProc");
                     const j::Value* pv = st.get("PrevAcPcieAspm");
                     const j::Value* uv = st.get("PrevAcUsbSuspend");
+                    const j::Value* cv = st.get("PrevAcMinCores");
+                    const j::Value* bv = st.get("PrevAcBoostMode");
+                    const j::Value* ev = st.get("PrevAcEpp");
                     restore_power_settings(
                         v->str_val,
                         mv && mv->type == j::Type::Number, mv ? static_cast<DWORD>(mv->int_val) : 0,
+                        xv && xv->type == j::Type::Number, xv ? static_cast<DWORD>(xv->int_val) : 0,
                         pv && pv->type == j::Type::Number, pv ? static_cast<DWORD>(pv->int_val) : 0,
                         uv && uv->type == j::Type::Number, uv ? static_cast<DWORD>(uv->int_val) : 0,
+                        cv && cv->type == j::Type::Number, cv ? static_cast<DWORD>(cv->int_val) : 0,
+                        bv && bv->type == j::Type::Number, bv ? static_cast<DWORD>(bv->int_val) : 0,
+                        ev && ev->type == j::Type::Number, ev ? static_cast<DWORD>(ev->int_val) : 0,
                         log);
                 }
             }
@@ -303,6 +340,9 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
                     log("[ROB-OPT] OK: Reverted Unity display registry.");
                 }
             }
+            if (winu::is_display_stretched_4x3()) {
+                winu::restore_display_mode_native(log);
+            }
             if (const j::Value* ds = st.get("PrevDisplayScalings")) {
                 if (ds->type == j::Type::Array && !ds->arr_val.empty()) {
                     std::vector<int> prev_scalings;
@@ -316,17 +356,15 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
         fs::remove(state_file, ec);
     }
 
-    // 4. Revert Admin Tweaks if any exist
+    // 4. Revert Admin Tweaks (and any legacy network overrides) if any exist
     bool has_admin = fs::exists(backup_dir / "admin_reg_backup.json", ec) ||
-                     fs::exists(backup_dir / "net_adapter_backup.json", ec) ||
-                     fs::exists(backup_dir / "tcp_interfaces_backup.json", ec) ||
-                     fs::exists(backup_dir / "netsh_tcp_backup.json", ec) ||
-                     winu::reg_key_exists(HKEY_LOCAL_MACHINE, kIfeoBasePath);
+                     winu::reg_key_exists(HKEY_LOCAL_MACHINE, kIfeoBasePath) ||
+                     has_legacy_network_overrides(backup_dir);
     if (has_admin) {
         if (winu::is_elevated()) {
             restore_admin_tweaks_direct(backup_root, log);
         } else {
-            log("[ROB-ADMIN] Requesting Administrator (UAC) elevation to revert HKLM/NIC tweaks...");
+            log("[ROB-ADMIN] Requesting Administrator (UAC) elevation to revert HKLM FPS tweaks...");
             run_elevated_worker(L"--worker-admin-restore", backup_root, log);
         }
     }

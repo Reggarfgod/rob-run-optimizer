@@ -7,8 +7,6 @@
 #define NOMINMAX
 #endif
 
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -63,6 +61,9 @@ void get_native_resolution(int& w, int& h, int* hz = nullptr);
 void get_monitor_native_resolution(int& w, int& h, int* hz = nullptr);
 bool get_mode_max_hz(int w, int h, int& out_hz);
 void compute_auto_4x3_resolution(int& out_w, int& out_h, int* out_hz = nullptr, bool* exact_supported = nullptr);
+bool is_display_stretched_4x3();
+bool switch_display_mode_stretched(int w, int h, int hz, const LogFn& log = nullptr);
+bool restore_display_mode_native(const LogFn& log = nullptr);
 bool set_display_stretched_scaling(std::vector<int>* prev_scalings = nullptr, const LogFn& log = nullptr);
 bool restore_display_scaling(const std::vector<int>& prev_scalings, const LogFn& log = nullptr);
 void get_gpu_info(std::string& gpu_name, int& vram_mb);

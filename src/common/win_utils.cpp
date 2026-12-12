@@ -564,6 +564,107 @@ void compute_auto_4x3_resolution(int& out_w, int& out_h, int* out_hz, bool* exac
     if (exact_supported) *exact_supported = false;
 }
 
+bool is_display_stretched_4x3() {
+    int cur_w = 0, cur_h = 0, nat_w = 0, nat_h = 0;
+    get_native_resolution(cur_w, cur_h);
+    get_monitor_native_resolution(nat_w, nat_h);
+    return cur_w > 0 && nat_w > 0 && (cur_w != nat_w || cur_h != nat_h);
+}
+
+bool switch_display_mode_stretched(int w, int h, int hz, const LogFn& log) {
+    DEVMODEW best{};
+    bool found_stretch = false;
+    bool found_any = false;
+    int best_hz = -1;
+
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
+        if (dm.dmBitsPerPel != 32) continue;
+        if (static_cast<int>(dm.dmPelsWidth) != w || static_cast<int>(dm.dmPelsHeight) != h) continue;
+        int f = static_cast<int>(dm.dmDisplayFrequency);
+        bool is_stretch = (dm.dmDisplayFixedOutput == DMDFO_STRETCH);
+        bool match_target_hz = (hz > 0 && f == hz);
+        bool best_match_hz = (hz > 0 && best_hz == hz);
+
+        if (!found_any) {
+            best = dm;
+            best_hz = f;
+            found_any = true;
+            found_stretch = is_stretch;
+        } else if ((is_stretch && !found_stretch) ||
+                   (is_stretch == found_stretch && ((match_target_hz && !best_match_hz) || (match_target_hz == best_match_hz && f > best_hz)))) {
+            best = dm;
+            best_hz = f;
+            found_stretch = is_stretch;
+        }
+    }
+
+    if (!found_any) {
+        ZeroMemory(&best, sizeof(best));
+        best.dmSize = sizeof(best);
+        EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &best);
+        best.dmPelsWidth = static_cast<DWORD>(w);
+        best.dmPelsHeight = static_cast<DWORD>(h);
+        if (hz > 0) best.dmDisplayFrequency = static_cast<DWORD>(hz);
+    }
+
+    best.dmDisplayFixedOutput = DMDFO_STRETCH;
+    best.dmFields |= DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFIXEDOUTPUT;
+    if (best.dmDisplayFrequency > 0) best.dmFields |= DM_DISPLAYFREQUENCY;
+
+    LONG rc = ChangeDisplaySettingsExW(nullptr, &best, nullptr, 0, nullptr);
+    if (rc != DISP_CHANGE_SUCCESSFUL) {
+        // Retry without forcing DM_DISPLAYFREQUENCY in case monitor rejects exact Hz
+        best.dmFields &= ~DM_DISPLAYFREQUENCY;
+        rc = ChangeDisplaySettingsExW(nullptr, &best, nullptr, 0, nullptr);
+    }
+    if (rc != DISP_CHANGE_SUCCESSFUL) {
+        if (log) log("[ROB-OPT] WARNING: ChangeDisplaySettingsExW(" + std::to_string(w) + "x" + std::to_string(h) + ") returned " + std::to_string(rc));
+        return false;
+    }
+
+    // Verify active Windows CCD path is Stretched (3); force if driver defaulted to Aspect Ratio (4) or Centered (2)
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) == ERROR_SUCCESS && np > 0 && nm > 0) {
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) == ERROR_SUCCESS) {
+            bool need_sdc = false;
+            for (UINT32 i = 0; i < np; ++i) {
+                if (paths[i].targetInfo.scaling != DISPLAYCONFIG_SCALING_STRETCHED) {
+                    paths[i].targetInfo.scaling = DISPLAYCONFIG_SCALING_STRETCHED;
+                    need_sdc = true;
+                }
+            }
+            if (need_sdc) {
+                SetDisplayConfig(np, paths.data(), nm, modes.data(),
+                                 SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+            }
+        }
+    }
+
+    if (log) {
+        log("[ROB-OPT] OK: Active display switched to " + std::to_string(w) + "x" + std::to_string(h) +
+            " @ " + std::to_string(best.dmDisplayFrequency) + "Hz Stretched (DMDFO_STRETCH, no black bars).");
+    }
+    return true;
+}
+
+bool restore_display_mode_native(const LogFn& log) {
+    LONG rc = ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr);
+    if (rc == DISP_CHANGE_SUCCESSFUL) {
+        int cur_w = 0, cur_h = 0, cur_hz = 0;
+        get_native_resolution(cur_w, cur_h, &cur_hz);
+        if (log) {
+            log("[ROB-OPT] OK: Restored native display mode (" + std::to_string(cur_w) + "x" +
+                std::to_string(cur_h) + " @ " + std::to_string(cur_hz) + "Hz).");
+        }
+        return true;
+    }
+    return false;
+}
+
 bool set_display_stretched_scaling(std::vector<int>* prev_scalings, const LogFn& log) {
     UINT32 np = 0, nm = 0;
     DISPLAYCONFIG_TOPOLOGY_ID topo = DISPLAYCONFIG_TOPOLOGY_INTERNAL;

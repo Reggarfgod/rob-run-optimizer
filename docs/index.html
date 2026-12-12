@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RobOpt — Universal ROB RUN Max FPS &amp; Low-Latency Optimizer</title>
+    <title>RobOpt — Universal ROB RUN Max FPS Optimizer</title>
     <meta
       name="description"
-      content="Zero-dependency native C++17 FPS, display, and network latency optimizer for ROB RUN and all Windows 10/11 PC games. 100% Easy Anti-Cheat safe with 1-click revert."
+      content="Zero-dependency native C++17 Max FPS and 4:3 Stretched display optimizer for ROB RUN and all Windows 10/11 PC games. 100% Easy Anti-Cheat safe with 1-click revert and zero network edits."
     />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -37,7 +37,7 @@
             </defs>
           </svg>
           <span>ROBOPT</span>
-          <span class="nav-ver">v1.6.0</span>
+          <span class="nav-ver">v1.7.0</span>
         </a>
 
         <nav class="nav-links" aria-label="Primary">
@@ -45,15 +45,6 @@
           <a href="#pipeline">Pipeline</a>
           <a href="#system-boost">System Boost</a>
           <a href="#faq">FAQ &amp; Releases</a>
-          <a
-            class="nav-ping"
-            href="https://nopi.ng/reggarf"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Lower game ping with NoPing"
-          >
-            <span class="dot-live"></span> Low Ping
-          </a>
           <a
             class="nav-cta"
             href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
@@ -69,7 +60,7 @@
       <a class="page-dot active" href="#hero" data-section="hero" title="Overview"></a>
       <a class="page-dot" href="#profiles" data-section="profiles" title="Profiles"></a>
       <a class="page-dot" href="#pipeline" data-section="pipeline" title="How It Works"></a>
-      <a class="page-dot" href="#system-boost" data-section="system-boost" title="System & Net Boost"></a>
+      <a class="page-dot" href="#system-boost" data-section="system-boost" title="System &amp; 4:3 Boost"></a>
       <a class="page-dot" href="#faq" data-section="faq" title="FAQ & Changelog"></a>
     </aside>
 
@@ -125,8 +116,9 @@
               ONE CLICK.
             </h1>
             <p class="hero-sub">
-              A tiny standalone C++17 optimizer built for <strong>ROB RUN</strong> and all Windows PC games. Auto-detects
-              any Steam library drive, DXGI GPU VRAM, display Hz, and active network adapter—with full one-click revert.
+              A tiny standalone C++17 FPS optimizer built for <strong>ROB RUN</strong> and all Windows PC games.
+              Auto-detects any Steam library drive, DXGI GPU VRAM, and monitor Hz with separate one-click
+              <strong>4:3 Stretched (No Black Bars)</strong> ON/OFF—and never touches your network.
             </p>
 
             <div class="hero-actions">
@@ -134,7 +126,7 @@
                 class="btn btn-solid"
                 href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
               >
-                Download v1.6.0 (.exe)
+                Download v1.7.0 (.exe)
               </a>
               <a
                 class="btn btn-ghost"
@@ -223,12 +215,11 @@
                 <div class="mock-header-card">
                   <div class="mock-brand">
                     <span class="mock-wordmark">RobOpt</span>
-                    <span class="mock-ver-pill">v1.6.0</span>
+                    <span class="mock-ver-pill">v1.7.0</span>
                   </div>
                   <div class="mock-header-controls">
                     <select class="mock-select" id="mock-res" aria-label="Preview Resolution">
                       <option value="Auto">Auto (Native)</option>
-                      <option value="4:3 (Auto)">4:3 Stretched (Auto)</option>
                       <option value="1920x1080">1920x1080</option>
                       <option value="2560x1440">2560x1440</option>
                       <option value="3440x1440">3440x1440</option>
@@ -270,9 +261,9 @@
                   </button>
                 </div>
 
-                <!-- Custom Res + Apply -->
+                <!-- FPS Resolution + Apply -->
                 <div class="mock-sec-title">
-                  <span>CUSTOM RESOLUTION</span>
+                  <span>FPS RESOLUTION</span>
                   <span class="mock-rule"></span>
                 </div>
                 <div class="mock-apply-row">
@@ -283,33 +274,39 @@
                     value="Auto"
                     aria-label="Custom Resolution"
                   />
-                  <button class="mock-4x3-btn" id="mock-4x3-btn" type="button">4:3 No Bars</button>
-                  <button class="mock-apply-btn" id="mock-apply-btn" type="button">Apply</button>
+                  <button class="mock-apply-btn" id="mock-apply-btn" type="button">Apply FPS</button>
                 </div>
 
-                <!-- System & Latency Panel -->
+                <!-- Separate 4:3 Stretched ON/OFF Card -->
                 <div class="mock-sys-card">
                   <div class="mock-sys-top">
-                    <span class="mock-sec-lbl">SYSTEM &amp; LATENCY</span>
+                    <span class="mock-sec-lbl">4:3 STRETCHED (NO BLACK BARS)</span>
+                    <span class="mock-rule"></span>
+                    <span class="mock-43-status" id="mock-43-status">NATIVE</span>
+                  </div>
+                  <div class="mock-43-row">
+                    <span class="mock-43-info" id="mock-43-info">Auto: 1440x1080 @ 240Hz</span>
+                    <button class="mock-4x3-btn" id="mock-4x3-on" type="button">4:3 ON</button>
+                    <button class="mock-4x3-btn active" id="mock-4x3-off" type="button">4:3 OFF</button>
+                  </div>
+                </div>
+
+                <!-- System & Display Panel -->
+                <div class="mock-sys-card">
+                  <div class="mock-sys-top">
+                    <span class="mock-sec-lbl">SYSTEM &amp; DISPLAY</span>
                     <span class="mock-rule"></span>
                     <span class="mock-ready">READY</span>
                   </div>
                   <div class="mock-btn-row">
                     <button class="mock-sub-btn" id="mock-refresh-btn" type="button">Refresh</button>
-                    <span class="mock-sub-btn muted">Game &amp; Steam Closed</span>
-                    <a
-                      class="mock-sub-btn noping"
-                      href="https://nopi.ng/reggarf"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      NoPing · Low Ping
-                    </a>
+                    <span class="mock-sub-btn muted">Apps Closed</span>
+                    <button class="mock-sub-btn" id="mock-play-btn" type="button">Play ROB RUN</button>
                   </div>
                   <div class="mock-opt-row">
                     <label for="mock-fs">Fullscreen</label>
                     <select class="mock-opt-select" id="mock-fs">
-                      <option value="Exclusive">Exclusive (Low Latency)</option>
+                      <option value="Exclusive">Exclusive Fullscreen</option>
                       <option value="Borderless">Borderless Window</option>
                     </select>
                   </div>
@@ -400,8 +397,8 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
               <div class="step-num">01</div>
               <h3>Universal Auto-Detect</h3>
               <p>
-                Reads Steam paths from Windows registry &amp; parses <code>libraryfolders.vdf</code> across any drive.
-                Queries DXGI adapters for exact GPU VRAM and active Ethernet/Wi-Fi interfaces via IPHelper.
+                Reads Steam paths from Windows registry &amp; parses <code>libraryfolders.vdf</code> across any drive,
+                queries DXGI adapters for exact GPU VRAM, and computes monitor-exact 4:3 resolutions automatically.
               </p>
             </div>
             <div class="step-card">
@@ -424,14 +421,15 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
         </div>
       </section>
 
-      <!-- SYSTEM & NET BOOST SECTION -->
+      <!-- SYSTEM & 4:3 BOOST SECTION -->
       <section class="section" id="system-boost">
         <div class="container">
-          <div class="section-label">03 · SYSTEM BOOST</div>
-          <h2 class="section-title">Tuned for ROB RUN &amp; all Windows games.</h2>
+          <div class="section-label">03 · SYSTEM BOOST &amp; 4:3</div>
+          <h2 class="section-title">Pure FPS &amp; display tuning. Zero network edits.</h2>
           <p class="section-intro">
-            Applying <strong>System Boost</strong> requests a single UAC prompt to configure safe, reversible Windows
-            kernel, GPU, and timer settings system-wide—while leaving your Windows TCP/NIC settings untouched.
+            Applying <strong>System Boost</strong> configures safe, reversible Windows CPU, GPU, and timer settings for
+            maximum FPS—and the separate <strong>4:3 ON / OFF</strong> controls let you switch stretched resolution
+            anytime without altering any network or TCP settings.
           </p>
 
           <div class="boost-grid">
@@ -450,48 +448,40 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
 
             <div class="bcard">
               <div class="bcard-head">
-                <span class="bcard-kicker">DISPLAY &amp; POWER</span>
-                <span class="bcard-code">Auto 4:3 · HAGS · DXGI</span>
+                <span class="bcard-kicker emerald">SEPARATE 4:3 CONTROL</span>
+                <span class="bcard-code">4:3 ON / 4:3 OFF Anytime</span>
               </div>
-              <h3>Auto 4:3 No Black Bars &amp; Flip-Model FSE</h3>
+              <h3>Auto 4:3 No Black Bars</h3>
               <p>
-                Toggle <strong>4:3 No Bars</strong> to auto-compute the sharpest 4:3 resolution for your monitor
-                (<code>1080p &rarr; 1440x1080</code>, <code>1440p &rarr; 1920x1440</code>, <code>4K &rarr; 2880x2160</code>),
-                apply Windows CCD <code>DISPLAYCONFIG_SCALING_STRETCHED</code>, lock Exclusive Fullscreen &amp; max Hz,
-                and enable HAGS + <code>PowrProf.dll</code> zero-sleep power settings.
+                Use <strong>4:3 ON</strong> / <strong>4:3 OFF</strong> anytime independently of your FPS profile.
+                Auto-calculates the sharpest 4:3 resolution for your monitor (<code>1080p &rarr; 1440x1080</code>,
+                <code>1440p &rarr; 1920x1440</code>, <code>4K &rarr; 2880x2160</code>), switches output with
+                <code>DMDFO_STRETCH</code> + CCD <code>Stretched</code>, and auto-restores 16:9 on exit.
               </p>
             </div>
 
             <div class="bcard">
               <div class="bcard-head">
-                <span class="bcard-kicker">MMCSS &amp; STOCK NET</span>
-                <span class="bcard-code">SystemResponsiveness = 0</span>
+                <span class="bcard-kicker">GPU &amp; POWER</span>
+                <span class="bcard-code">HAGS · PowrProf · FSE</span>
               </div>
-              <h3>Multimedia Priority &amp; Safe Stock Network</h3>
+              <h3>Hardware GPU Scheduling &amp; Zero Sleep Drops</h3>
               <p>
-                Sets MMCSS <code>Tasks\Games</code> CPU/GPU priority and leaves your Windows TCP stack, QoS, and NIC
-                driver settings completely stock so ping and packet pacing never degrade.
+                Enables Hardware-Accelerated GPU Scheduling (<code>HwSchMode = 2</code>), assigns dedicated GPU
+                preference, disables Game DVR + background UWP apps, and tunes AC power via <code>PowrProf.dll</code>.
               </p>
             </div>
 
-            <div class="bcard partner-card">
+            <div class="bcard">
               <div class="bcard-head">
-                <span class="bcard-kicker emerald">ISP ROUTING PARTNER</span>
-                <span class="bcard-code">nopi.ng/reggarf</span>
+                <span class="bcard-kicker">MMCSS &amp; PURE FPS</span>
+                <span class="bcard-code">SystemResponsiveness = 0</span>
               </div>
-              <h3>Lower Network Latency with NoPing</h3>
+              <h3>Multimedia Priority &amp; Untouched Network</h3>
               <p>
-                OS TCP tuning can't fix bad ISP routing hops to overseas game servers. Want multi-route packet optimization
-                and lower ping spikes in ROB RUN or competitive shooters?
+                Tunes MMCSS <code>Tasks\Games</code> CPU/GPU priority for smoother frame pacing while leaving all
+                Windows network, TCP, DNS, and adapter settings 100% untouched.
               </p>
-              <a
-                class="partner-link"
-                href="https://nopi.ng/reggarf"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Try NoPing Low Ping &rarr;
-              </a>
             </div>
           </div>
         </div>
@@ -540,10 +530,11 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
                   <span class="faq-plus">+</span>
                 </button>
                 <div class="faq-a">
-                  Click <strong>4:3 No Bars</strong> in RobOpt: it detects your monitor&rsquo;s native panel height
-                  (e.g. <code>1080p &rarr; 1440x1080</code>, <code>1440p &rarr; 1920x1440</code>), switches Windows CCD
-                  scaling to <code>Stretched</code>, unlocks Unity <code>Use Native = 0</code> with max monitor Hz, and
-                  enforces Exclusive Fullscreen. <strong>Revert All</strong> restores your original scaling.
+                  Click <strong>4:3 ON</strong> anytime in the separate 4:3 card (independently of FPS profiles):
+                  RobOpt detects your monitor&rsquo;s native height (e.g. <code>1080p &rarr; 1440x1080</code>,
+                  <code>1440p &rarr; 1920x1440</code>), switches active display output with <code>DMDFO_STRETCH</code> +
+                  CCD <code>Stretched</code> scaling so ROB RUN stretches edge-to-edge with zero black bars, and
+                  restores native 16:9 whenever you click <strong>4:3 OFF</strong> or close the game.
                 </div>
               </div>
               <div class="faq-item">
@@ -565,8 +556,30 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <div class="changelog-list">
               <article class="cl-entry">
                 <div class="cl-head">
-                  <span class="cl-tag">v1.6.0</span>
+                  <span class="cl-tag">v1.7.0</span>
                   <span class="cl-badge">LATEST</span>
+                  <span class="cl-date">Pure FPS &amp; Separate 4:3</span>
+                </div>
+                <ul>
+                  <li>Removed all network, TCP, NIC, ping &amp; NoPing code/UI completely—100% pure FPS &amp; display optimization.</li>
+                  <li>Moved <strong>4:3 Stretched (No Black Bars)</strong> into its own standalone <strong>4:3 ON / 4:3 OFF</strong> control so players can toggle stretched 4:3 anytime independently of FPS profiles.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.6.1</span>
+                  <span class="cl-date">Zero Black Bars Fix</span>
+                </div>
+                <ul>
+                  <li>Fixed 4:3 left/right black bars in ROB RUN&rsquo;s Unity <code>FullScreenWindow</code> by actively switching display output with <code>DMDFO_STRETCH</code> + CCD <code>DISPLAYCONFIG_SCALING_STRETCHED</code>.</li>
+                  <li>Added one-click <strong>Play 4:3</strong> launcher &amp; automatic native 16:9 resolution restore when ROB RUN exits (plus instant restore when toggling <strong>4:3 ON</strong> off).</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.6.0</span>
                   <span class="cl-date">Max FPS &amp; Auto 4:3</span>
                 </div>
                 <ul>
@@ -619,7 +632,6 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
                 </div>
                 <ul>
                   <li>Added <strong>Max FPS Quality</strong> preset (1.0x render scale, SMAA, full textures).</li>
-                  <li>Added direct <strong>NoPing · Low Ping</strong> shortcut in System &amp; Latency controls.</li>
                 </ul>
               </article>
 
@@ -648,7 +660,6 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
         <div class="footer-links">
           <a href="https://github.com/Reggarfgod/rob-run-optimizer" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Reggarfgod/rob-run-optimizer/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-          <a href="https://nopi.ng/reggarf" target="_blank" rel="noopener noreferrer">NoPing Partner</a>
         </div>
       </div>
     </footer>

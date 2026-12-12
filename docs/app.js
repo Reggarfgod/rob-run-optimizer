@@ -4,9 +4,13 @@
   const themeBtn = document.getElementById("mock-theme-toggle");
   const resSelect = document.getElementById("mock-res");
   const resInput = document.getElementById("mock-res-input");
-  const btn4x3 = document.getElementById("mock-4x3-btn");
+  const btn4x3On = document.getElementById("mock-4x3-on");
+  const btn4x3Off = document.getElementById("mock-4x3-off");
+  const status43 = document.getElementById("mock-43-status");
+  const info43 = document.getElementById("mock-43-info");
   const applyBtn = document.getElementById("mock-apply-btn");
   const refreshBtn = document.getElementById("mock-refresh-btn");
+  const playBtn = document.getElementById("mock-play-btn");
   const fsSelect = document.getElementById("mock-fs");
   const vramSelect = document.getElementById("mock-vram");
   const logEl = document.getElementById("mock-log");
@@ -26,30 +30,35 @@
     return { w, h, natW: Math.round(sw), natH: h };
   };
 
+  if (info43) {
+    const info = getAuto4x3Res();
+    info43.textContent = `Auto: ${info.w}x${info.h} (from ${info.natW}x${info.natH})`;
+  }
+
   const profileLogs = {
-    potato: (res, fs, vram, stretchLine) =>
+    potato: (res, fs, vram) =>
       `=== Apply Potato Max FPS ===\n` +
-      `${stretchLine}[ROB-OPT] OK: Power plan & AC PowrProf tuning applied.\n` +
+      `[ROB-OPT] OK: Power plan & AC PowrProf tuning applied.\n` +
       `[ROB-OPT] OK: Updated settings_*.dat [Potato 0.7x | Uncapped FPS, VSync Off, UI Blur & Grass Disabled | ${res} | VRAM: ${vram}]\n` +
       `[ROB-OPT] OK: Set Unity ${res} ${fs} + FSE Flip-Model flags.`,
-    quality: (res, fs, vram, stretchLine) =>
+    quality: (res, fs, vram) =>
       `=== Apply Max FPS (Full Quality) ===\n` +
-      `${stretchLine}[ROB-OPT] OK: 1.0x render scale, SMAA, Uncapped FPS & VSync Off applied.\n` +
+      `[ROB-OPT] OK: 1.0x render scale, SMAA, Uncapped FPS & VSync Off applied.\n` +
       `[ROB-OPT] OK: Shadows, DOF, HBAO, SSR, UI blur & motion blur disabled.\n` +
       `[ROB-OPT] OK: Updated settings_*.dat [${res} | ${fs} | VRAM: ${vram}]`,
-    competitive: (res, fs, vram, stretchLine) =>
+    competitive: (res, fs, vram) =>
       `=== Apply Competitive Max FPS ===\n` +
-      `${stretchLine}[ROB-OPT] OK: 1.0x scale, Uncapped FPS, VSync/Post-FX/Grass/UI Blur disabled.\n` +
+      `[ROB-OPT] OK: 1.0x scale, Uncapped FPS, VSync/Post-FX/Grass/UI Blur disabled.\n` +
       `[ROB-OPT] OK: Updated settings_*.dat [Competitive | ${res} | ${fs} | VRAM: ${vram}]`,
     boost: () =>
-      `=== Apply System & CPU Latency Boost (UAC) ===\n` +
+      `=== Apply System FPS Boost (UAC) ===\n` +
       `[ROB-ADMIN] OK: Set kernel IFEO High CPU (3) + High I/O (3) for ROB RUN.exe.\n` +
       `[ROB-ADMIN] OK: Win32PrioritySeparation=0x26, HAGS (HwSchMode=2) & sub-ms timers.\n` +
-      `[ROB-ADMIN] OK: MMCSS Games & CPU PowerThrottlingOff=1 applied (network untouched).`,
+      `[ROB-ADMIN] OK: MMCSS Games & CPU PowerThrottlingOff=1 applied (zero network edits).`,
     revert: () =>
       `=== Revert All Settings ===\n` +
       `[ROB-OPT] OK: Restored settings_*.dat, Power Plan, Display Scaling & HKCU flags.\n` +
-      `[ROB-ADMIN] OK: Restored HKLM scheduler, GPU, MMCSS & legacy backups.`
+      `[ROB-ADMIN] OK: Restored HKLM scheduler, GPU, MMCSS & Power Throttling.`
   };
 
   // Sticky navbar background on scroll + active section dot
@@ -80,39 +89,49 @@
     themeBtn.textContent = next === "dark" ? "Light" : "Dark";
   });
 
-  const set4x3State = (enabled) => {
+  const render4x3Ui = (enabled) => {
     stretch4x3 = enabled;
-    if (btn4x3) {
-      btn4x3.classList.toggle("active", enabled);
-      btn4x3.textContent = enabled ? "4:3 ON" : "4:3 No Bars";
+    if (btn4x3On) btn4x3On.classList.toggle("active", enabled);
+    if (btn4x3Off) btn4x3Off.classList.toggle("active", !enabled);
+    if (status43) {
+      status43.textContent = enabled ? "4:3 ON" : "NATIVE";
+      status43.classList.toggle("on", enabled);
     }
-    if (enabled) {
-      const info = getAuto4x3Res();
-      resInput.value = `4:3 (${info.w}x${info.h})`;
-      fsSelect.value = "Exclusive";
-    }
+    if (playBtn) playBtn.textContent = enabled ? "Play 4:3" : "Play ROB RUN";
   };
 
   resSelect.addEventListener("change", () => {
-    if (resSelect.value === "4:3 (Auto)") {
-      set4x3State(true);
-    } else {
-      set4x3State(false);
-      resInput.value = resSelect.value;
-    }
+    resInput.value = resSelect.value;
   });
 
-  if (btn4x3) {
-    btn4x3.addEventListener("click", () => {
-      const next = !stretch4x3;
-      set4x3State(next);
-      if (!next) {
-        resInput.value = "Auto";
-        resSelect.value = "Auto";
-      } else {
-        const info = getAuto4x3Res();
-        logEl.textContent = `[UI] 4:3 Stretched (No Black Bars) ON -> ${info.w}x${info.h} (monitor ${info.natW}x${info.natH}).`;
-      }
+  if (btn4x3On) {
+    btn4x3On.addEventListener("click", () => {
+      const info = getAuto4x3Res();
+      render4x3Ui(true);
+      logEl.textContent =
+        `=== Apply 4:3 Stretched (ON) ===\n` +
+        `[4:3] Auto-detected monitor ${info.natW}x${info.natH} -> ${info.w}x${info.h}\n` +
+        `[ROB-OPT] OK: Active display switched to ${info.w}x${info.h} Stretched (DMDFO_STRETCH, no black bars).\n` +
+        `[4:3] OK: Updated resolution in settings_*.dat & Unity registry.`;
+    });
+  }
+
+  if (btn4x3Off) {
+    btn4x3Off.addEventListener("click", () => {
+      const info = getAuto4x3Res();
+      render4x3Ui(false);
+      logEl.textContent =
+        `=== Turn 4:3 Stretched (OFF) ===\n` +
+        `[ROB-OPT] OK: Restored native display mode (${info.natW}x${info.natH}).\n` +
+        `[4:3] OK: 4:3 Stretched is OFF (FPS optimizations kept intact).`;
+    });
+  }
+
+  if (playBtn) {
+    playBtn.addEventListener("click", () => {
+      logEl.textContent = stretch4x3
+        ? "[UI] Launching ROB RUN in 4:3 Stretched (native resolution auto-restores on exit)."
+        : "[UI] Launching ROB RUN via Steam...";
     });
   }
 
@@ -126,18 +145,14 @@
 
   applyBtn.addEventListener("click", () => {
     const rawRes = resInput.value.trim() || "Auto";
-    const is4x3 = stretch4x3 || rawRes.toLowerCase().startsWith("4:3");
     const info = getAuto4x3Res();
-    const res = is4x3
-      ? `${info.w}x${info.h}`
-      : (rawRes.toLowerCase() === "auto" ? `${info.natW}x${info.natH}` : rawRes);
-    const fs = (fsSelect.value === "Exclusive" || is4x3) ? "Exclusive Fullscreen" : "Borderless Fullscreen";
+    const res = rawRes.toLowerCase() === "auto"
+      ? (stretch4x3 ? `${info.w}x${info.h}` : `${info.natW}x${info.natH}`)
+      : rawRes;
+    const fs = fsSelect.value === "Exclusive" ? "Exclusive Fullscreen" : "Borderless Fullscreen";
     const vram = vramSelect.value;
-    const stretchLine = is4x3
-      ? `[ROB-OPT] Auto 4:3 Stretched for ${info.natW}x${info.natH} -> ${info.w}x${info.h} (CCD DISPLAYCONFIG_SCALING_STRETCHED, no black bars).\n`
-      : "";
     const fn = profileLogs[selectedProfile] || profileLogs.potato;
-    logEl.textContent = fn(res, fs, vram, stretchLine);
+    logEl.textContent = fn(res, fs, vram);
   });
 
   refreshBtn.addEventListener("click", () => {

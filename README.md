@@ -1,17 +1,17 @@
-# RobOpt — ROB RUN FPS & Latency Optimizer
+# RobOpt — ROB RUN Max FPS Optimizer
 
-Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Windows 10/11 PC games) with **one click**.
+Boost FPS and remove stutters in **ROB RUN** (and other Windows 10/11 PC games) with **one click**—without touching any network or latency settings.
 
 🌐 **Website:** https://robruntuner.online/
-⬇️ **Download App:** [**RobRunOptimizer.exe (v1.6.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
-⚡ **Lower Game Ping:** [**Try NoPing**](https://nopi.ng/reggarf)
+⬇️ **Download App:** [**RobRunOptimizer.exe (v1.7.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
 
 ---
 
 ## Why Use RobOpt?
 
 - **Higher, smoother FPS** — disables shadows, grass, post-processing, UI blur, VSync &amp; hidden 60 FPS caps while keeping HUD crisp.
-- **Auto 4:3 Stretched (No Black Bars)** — auto-calculates exact 4:3 resolution from your monitor (`1080p → 1440x1080`, `1440p → 1920x1440`, `4K → 2880x2160`) and sets Windows CCD stretched scaling with 1-click revert.
+- **Auto 4:3 Stretched (Separate ON/OFF)** — standalone **4:3 ON** / **4:3 OFF** controls auto-calculate exact 4:3 resolution (`1080p → 1440x1080`, `1440p → 1920x1440`, `4K → 2880x2160`), switch active output with `DMDFO_STRETCH` + CCD stretched scaling for zero black bars, and restore native 16:9 anytime (or auto-restore when exiting ROB RUN).
+- **100% Pure FPS (Zero Network Edits)** — never touches TCP, DNS, ping, or network adapters.
 - **100% Safe & EAC Friendly** — never touches game files or runs in the background while you play.
 - **Works on any PC** — auto-finds your Steam folder, graphics card, and monitor size automatically.
 - **1-Click Undo** — saves a backup before changing anything so you can restore defaults anytime.
@@ -33,11 +33,11 @@ Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Wind
 
 | Mode | Best For | What It Does |
 | :--- | :--- | :--- |
-| **Potato Max FPS** | Low-end PCs / Max FPS | Maximum possible FPS: `0.7x` scale, VSync/FPS cap/shadows/grass/post-FX/UI blur off |
-| **Max FPS Quality** | Most Players | High FPS with **zero blur**, full textures, VSync off &amp; uncapped FPS |
-| **Competitive FPS** | Clear Sightlines | Crisp `1.0x` scale with zero grass/post-FX/blur &amp; uncapped FPS |
-| **4:3 No Bars** *(toggle)* | Stretched 4:3 | Auto-computes 4:3 resolution for your monitor (`1440x1080`, `1920x1440`, etc.) &amp; removes black bars |
-| **System Boost** | All Games *(asks Admin)* | Tunes Windows CPU scheduling, GPU HAGS & sub-ms timers (leaves network untouched) |
+| **Potato Max FPS** | Low-end PCs / Max FPS | Maximum possible FPS: `0.6x` scale (selectable `0.5x–1.0x`), low LODs, VSync/FPS cap/shadows/grass/post-FX/HDR/UI blur off |
+| **Max FPS Quality** | Most Players | High FPS with **zero blur**, full textures, HDR off, VSync off &amp; uncapped FPS |
+| **Competitive FPS** | Clear Sightlines | Crisp `1.0x` scale with zero grass/post-FX/HDR/blur &amp; uncapped FPS |
+| **4:3 ON / 4:3 OFF** *(separate)* | Stretched 4:3 | Independently apply/remove auto-computed 4:3 (`1440x1080`, `1920x1440`, etc.) anytime with zero black bars |
+| **System Boost** | All Games *(asks Admin)* | Tunes CPU core unparking, EPP=0, scheduler (`0x26`), sub-ms timers, GPU HAGS, GameDVR policy &amp; Power Throttling (zero network edits) |
 | **Revert All** | Undo Everything | Restores your original game and Windows settings |
 
 ---

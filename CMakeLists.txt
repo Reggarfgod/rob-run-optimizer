@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(RobRunOptimizer VERSION 1.6.0 LANGUAGES CXX RC)
+project(RobRunOptimizer VERSION 1.7.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,8 +26,6 @@ target_link_libraries(RobRunOptimizer PRIVATE
     dwmapi
     dxgi
     powrprof
-    iphlpapi
-    setupapi
     ole32
     shell32
     comctl32
@@ -35,7 +33,6 @@ target_link_libraries(RobRunOptimizer PRIVATE
     user32
     advapi32
     uuid
-    ws2_32
 )
 
 if (MINGW)
