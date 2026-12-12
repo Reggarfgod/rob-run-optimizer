@@ -338,6 +338,66 @@ main {
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--fg-dimmer);
+  margin-bottom: 22px;
+}
+
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 480px;
+  background: rgba(18, 18, 22, 0.78);
+  border: 1px solid var(--line);
+}
+
+.stat-pill {
+  min-width: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-right: 1px solid var(--line);
+}
+
+.stat-pill:last-child {
+  border-right: none;
+}
+
+.stat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-dimmer);
+}
+
+.stat-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--fg-dim);
+}
+
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--fg-dim);
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.stat-pill.is-live {
+  background: linear-gradient(145deg, rgba(74, 222, 128, 0.06), transparent);
+}
+
+.stat-pill.is-live .stat-value {
+  color: var(--mint);
 }
 
 /* Interactive App Preview Mockup */
@@ -1121,5 +1181,17 @@ main {
 
   .mock-sub-btn.noping {
     grid-column: span 2;
+  }
+
+  .hero-stats {
+    max-width: 100%;
+  }
+
+  .stat-pill {
+    padding: 10px;
+  }
+
+  .stat-value {
+    font-size: 18px;
   }
 }
