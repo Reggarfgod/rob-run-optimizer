@@ -43,7 +43,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     fs::path backup_root = winu::resolve_writable_backup_root();
 
     if (argc >= 2) {
-        std::wstring arg1 = winu::to_lower_w(argv[1]);
         if (AttachConsole(ATTACH_PARENT_PROCESS)) {
             FILE* fp = nullptr;
             freopen_s(&fp, "CONOUT$", "w", stdout);
@@ -53,32 +52,47 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             std::fflush(stdout);
             OutputDebugStringA((m + "\n").c_str());
         };
-        if (arg1 == L"/potato" || arg1 == L"-potato") {
-            robopt::apply_user_optimization(robopt::Profile::Potato, backup_root, cli_log);
-            LocalFree(argv);
-            CoUninitialize();
-            return 0;
+
+        bool has_4x3 = false;
+        bool has_admin = false;
+        bool has_restore = false;
+        bool has_profile = false;
+        robopt::Profile cli_prof = robopt::Profile::Potato;
+        std::string cli_res = "Auto";
+
+        for (int i = 1; i < argc; ++i) {
+            std::wstring a = winu::to_lower_w(argv[i]);
+            if (a == L"/potato" || a == L"-potato") { has_profile = true; cli_prof = robopt::Profile::Potato; }
+            else if (a == L"/fullquality" || a == L"-fullquality" || a == L"/quality" || a == L"-quality") { has_profile = true; cli_prof = robopt::Profile::FullQuality; }
+            else if (a == L"/competitive" || a == L"-competitive") { has_profile = true; cli_prof = robopt::Profile::Competitive; }
+            else if (a == L"/4x3" || a == L"-4x3" || a == L"/4:3" || a == L"-4:3") { has_4x3 = true; }
+            else if (a == L"/admin" || a == L"-admin") { has_admin = true; }
+            else if (a == L"/restore" || a == L"-restore" || a == L"/revert" || a == L"-revert") { has_restore = true; }
+            else if (a.rfind(L"/res:", 0) == 0 || a.rfind(L"-res:", 0) == 0) {
+                cli_res = winu::wide_to_utf8(std::wstring(argv[i]).substr(5));
+            }
         }
-        if (arg1 == L"/fullquality" || arg1 == L"-fullquality" || arg1 == L"/quality" || arg1 == L"-quality") {
-            robopt::apply_user_optimization(robopt::Profile::FullQuality, backup_root, cli_log);
-            LocalFree(argv);
-            CoUninitialize();
-            return 0;
-        }
-        if (arg1 == L"/competitive" || arg1 == L"-competitive") {
-            robopt::apply_user_optimization(robopt::Profile::Competitive, backup_root, cli_log);
-            LocalFree(argv);
-            CoUninitialize();
-            return 0;
-        }
-        if (arg1 == L"/admin" || arg1 == L"-admin") {
-            robopt::apply_admin_tweaks(backup_root, cli_log);
-            LocalFree(argv);
-            CoUninitialize();
-            return 0;
-        }
-        if (arg1 == L"/restore" || arg1 == L"-restore" || arg1 == L"/revert") {
+
+        if (has_restore) {
             robopt::restore_all(backup_root, cli_log);
+            LocalFree(argv);
+            CoUninitialize();
+            return 0;
+        }
+        if (has_profile || has_4x3) {
+            robopt::UserOptions opts;
+            opts.profile = cli_prof;
+            opts.stretch_4x3 = has_4x3;
+            opts.custom_resolution = has_4x3 ? "4:3 (Auto)" : cli_res;
+            opts.exclusive_fullscreen = true;
+            robopt::apply_user_optimization(opts, backup_root, cli_log);
+            if (has_admin) robopt::apply_admin_tweaks(backup_root, cli_log);
+            LocalFree(argv);
+            CoUninitialize();
+            return 0;
+        }
+        if (has_admin) {
+            robopt::apply_admin_tweaks(backup_root, cli_log);
             LocalFree(argv);
             CoUninitialize();
             return 0;

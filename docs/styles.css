@@ -639,6 +639,30 @@ main {
   cursor: pointer;
 }
 
+.mock-4x3-btn {
+  flex-shrink: 0;
+  background: var(--m-input);
+  color: var(--m-muted);
+  border: 1px solid var(--m-border);
+  border-radius: 8px;
+  padding: 0 11px;
+  font-weight: 600;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.mock-4x3-btn:hover {
+  background: var(--m-card-alt);
+  color: var(--m-fg);
+}
+
+.mock-4x3-btn.active {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: rgba(74, 222, 128, 0.1);
+}
+
 .mock-sys-card {
   background: var(--m-card);
   border: 1px solid var(--m-border);

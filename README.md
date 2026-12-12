@@ -2,15 +2,16 @@
 
 Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Windows 10/11 PC games) with **one click**.
 
-🌐 **Website:** https://reggarfgod.github.io/rob-run-optimizer/
-⬇️ **Download App:** [**RobRunOptimizer.exe (v1.5.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
+🌐 **Website:** https://robruntuner.online/
+⬇️ **Download App:** [**RobRunOptimizer.exe (v1.6.0)**](https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe)
 ⚡ **Lower Game Ping:** [**Try NoPing**](https://nopi.ng/reggarf)
 
 ---
 
 ## Why Use RobOpt?
 
-- **Higher, smoother FPS** — turns off heavy shadows, blur, and wasted background power limits.
+- **Higher, smoother FPS** — disables shadows, grass, post-processing, UI blur, VSync &amp; hidden 60 FPS caps while keeping HUD crisp.
+- **Auto 4:3 Stretched (No Black Bars)** — auto-calculates exact 4:3 resolution from your monitor (`1080p → 1440x1080`, `1440p → 1920x1440`, `4K → 2880x2160`) and sets Windows CCD stretched scaling with 1-click revert.
 - **100% Safe & EAC Friendly** — never touches game files or runs in the background while you play.
 - **Works on any PC** — auto-finds your Steam folder, graphics card, and monitor size automatically.
 - **1-Click Undo** — saves a backup before changing anything so you can restore defaults anytime.
@@ -32,9 +33,10 @@ Boost FPS, remove stutters, and lower input delay in **ROB RUN** (and other Wind
 
 | Mode | Best For | What It Does |
 | :--- | :--- | :--- |
-| **Potato Max FPS** | Low-end PCs / Laptops | Maximum possible FPS with lower visual effects |
-| **Max FPS Quality** | Most Players | High FPS with **zero blur** and full sharp textures |
-| **Competitive FPS** | Clear Sightlines | Crisp native resolution with zero visual clutter |
+| **Potato Max FPS** | Low-end PCs / Max FPS | Maximum possible FPS: `0.7x` scale, VSync/FPS cap/shadows/grass/post-FX/UI blur off |
+| **Max FPS Quality** | Most Players | High FPS with **zero blur**, full textures, VSync off &amp; uncapped FPS |
+| **Competitive FPS** | Clear Sightlines | Crisp `1.0x` scale with zero grass/post-FX/blur &amp; uncapped FPS |
+| **4:3 No Bars** *(toggle)* | Stretched 4:3 | Auto-computes 4:3 resolution for your monitor (`1440x1080`, `1920x1440`, etc.) &amp; removes black bars |
 | **System Boost** | All Games *(asks Admin)* | Tunes Windows CPU scheduling, GPU HAGS & sub-ms timers (leaves network untouched) |
 | **Revert All** | Undo Everything | Restores your original game and Windows settings |
 

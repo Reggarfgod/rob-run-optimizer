@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cwctype>
 #include <fstream>
 #include <regex>
@@ -434,6 +435,201 @@ void get_native_resolution(int& w, int& h, int* hz) {
     h = GetSystemMetrics(SM_CYSCREEN);
     if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
     if (hz) *hz = 60;
+}
+
+void get_monitor_native_resolution(int& w, int& h, int* hz) {
+    // 1. Try hardware target active mode from Windows CCD API (reflects true panel resolution even when desktop is 4:3)
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) == ERROR_SUCCESS && np > 0 && nm > 0) {
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) == ERROR_SUCCESS) {
+            for (UINT32 i = 0; i < np; ++i) {
+                UINT32 ti = paths[i].targetInfo.modeInfoIdx;
+                if (ti < nm && modes[ti].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET) {
+                    const auto& sig = modes[ti].targetMode.targetVideoSignalInfo;
+                    if (sig.activeSize.cx > 0 && sig.activeSize.cy > 0) {
+                        w = static_cast<int>(sig.activeSize.cx);
+                        h = static_cast<int>(sig.activeSize.cy);
+                        if (hz) {
+                            if (sig.vSyncFreq.Denominator > 0) {
+                                *hz = static_cast<int>((sig.vSyncFreq.Numerator + sig.vSyncFreq.Denominator / 2) / sig.vSyncFreq.Denominator);
+                            } else {
+                                *hz = 60;
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: scan EnumDisplaySettingsW for max resolution in current orientation
+    int cur_w = 1920, cur_h = 1080, cur_hz = 60;
+    get_native_resolution(cur_w, cur_h, &cur_hz);
+    bool cur_landscape = (cur_w >= cur_h);
+
+    long long best_area = 0;
+    int best_w = cur_w, best_h = cur_h, best_hz = cur_hz;
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
+        if (dm.dmBitsPerPel != 32 || dm.dmPelsWidth == 0 || dm.dmPelsHeight == 0) continue;
+        bool mode_landscape = (dm.dmPelsWidth >= dm.dmPelsHeight);
+        if (mode_landscape != cur_landscape) continue;
+        long long area = static_cast<long long>(dm.dmPelsWidth) * static_cast<long long>(dm.dmPelsHeight);
+        int f = static_cast<int>(dm.dmDisplayFrequency);
+        if (area > best_area || (area == best_area && f > best_hz)) {
+            best_area = area;
+            best_w = static_cast<int>(dm.dmPelsWidth);
+            best_h = static_cast<int>(dm.dmPelsHeight);
+            best_hz = f;
+        }
+    }
+    w = best_w;
+    h = best_h;
+    if (hz) *hz = best_hz;
+}
+
+bool get_mode_max_hz(int w, int h, int& out_hz) {
+    int best = 0;
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
+        if (dm.dmBitsPerPel == 32 &&
+            static_cast<int>(dm.dmPelsWidth) == w &&
+            static_cast<int>(dm.dmPelsHeight) == h) {
+            int f = static_cast<int>(dm.dmDisplayFrequency);
+            if (f > best) best = f;
+        }
+    }
+    if (best > 0) {
+        out_hz = best;
+        return true;
+    }
+    return false;
+}
+
+void compute_auto_4x3_resolution(int& out_w, int& out_h, int* out_hz, bool* exact_supported) {
+    int nat_w = 1920, nat_h = 1080, nat_hz = 60;
+    get_monitor_native_resolution(nat_w, nat_h, &nat_hz);
+
+    int ideal_w = ((nat_h * 4 + 1) / 3);
+    ideal_w = (ideal_w + 1) & ~1; // align to even width (1080->1440, 1440->1920, 2160->2880, 900->1200, 768->1024, 720->960)
+    int ideal_h = nat_h;
+
+    int exact_hz = 0;
+    if (get_mode_max_hz(ideal_w, ideal_h, exact_hz)) {
+        out_w = ideal_w;
+        out_h = ideal_h;
+        if (out_hz) *out_hz = exact_hz;
+        if (exact_supported) *exact_supported = true;
+        return;
+    }
+
+    // Fallback: pick highest supported 4:3 mode exposed by the display driver (e.g. 1280x960 / 1024x768)
+    long long best_area = 0;
+    int best_w = 0, best_h = 0, best_hz = 0;
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
+        if (dm.dmBitsPerPel != 32) continue;
+        int mw = static_cast<int>(dm.dmPelsWidth);
+        int mh = static_cast<int>(dm.dmPelsHeight);
+        if (mw < 640 || mh < 480 || mw > nat_w || mh > nat_h) continue;
+        if (std::abs(mw * 3 - mh * 4) <= 16) {
+            long long area = static_cast<long long>(mw) * static_cast<long long>(mh);
+            int f = static_cast<int>(dm.dmDisplayFrequency);
+            if (area > best_area || (area == best_area && f > best_hz)) {
+                best_area = area;
+                best_w = mw;
+                best_h = mh;
+                best_hz = f;
+            }
+        }
+    }
+
+    if (best_w > 0 && best_h > 0) {
+        out_w = best_w;
+        out_h = best_h;
+        if (out_hz) *out_hz = best_hz;
+        if (exact_supported) *exact_supported = false;
+        return;
+    }
+
+    out_w = ideal_w;
+    out_h = ideal_h;
+    if (out_hz) *out_hz = nat_hz;
+    if (exact_supported) *exact_supported = false;
+}
+
+bool set_display_stretched_scaling(std::vector<int>* prev_scalings, const LogFn& log) {
+    UINT32 np = 0, nm = 0;
+    DISPLAYCONFIG_TOPOLOGY_ID topo = DISPLAYCONFIG_TOPOLOGY_INTERNAL;
+    if (GetDisplayConfigBufferSizes(QDC_DATABASE_CURRENT, &np, &nm) != ERROR_SUCCESS || np == 0) {
+        return false;
+    }
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_DATABASE_CURRENT, &np, paths.data(), &nm, modes.data(), &topo) != ERROR_SUCCESS) {
+        return false;
+    }
+
+    if (prev_scalings) prev_scalings->clear();
+    bool need_apply = false;
+    for (UINT32 i = 0; i < np; ++i) {
+        if (prev_scalings) prev_scalings->push_back(static_cast<int>(paths[i].targetInfo.scaling));
+        if (paths[i].targetInfo.scaling != DISPLAYCONFIG_SCALING_STRETCHED) {
+            paths[i].targetInfo.scaling = DISPLAYCONFIG_SCALING_STRETCHED;
+            need_apply = true;
+        }
+    }
+
+    if (!need_apply) {
+        if (log) log("[ROB-OPT] OK: Windows display scaling is already Stretched (no black bars).");
+        return true;
+    }
+
+    LONG rc = SetDisplayConfig(np, paths.data(), nm, modes.data(),
+                               SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE);
+    if (rc == ERROR_SUCCESS) {
+        if (log) log("[ROB-OPT] OK: Set Windows display scaling to Stretched (full-screen, no black bars).");
+        return true;
+    }
+    if (log) log("[ROB-OPT] INFO: Windows CCD SetDisplayConfig returned " + std::to_string(rc) + "; if black bars appear, set GPU Scaling -> Full-screen in NVIDIA/AMD Control Panel.");
+    return false;
+}
+
+bool restore_display_scaling(const std::vector<int>& prev_scalings, const LogFn& log) {
+    if (prev_scalings.empty()) return true;
+    UINT32 np = 0, nm = 0;
+    DISPLAYCONFIG_TOPOLOGY_ID topo = DISPLAYCONFIG_TOPOLOGY_INTERNAL;
+    if (GetDisplayConfigBufferSizes(QDC_DATABASE_CURRENT, &np, &nm) != ERROR_SUCCESS || np == 0) {
+        return false;
+    }
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_DATABASE_CURRENT, &np, paths.data(), &nm, modes.data(), &topo) != ERROR_SUCCESS) {
+        return false;
+    }
+
+    bool changed = false;
+    for (UINT32 i = 0; i < np && i < prev_scalings.size(); ++i) {
+        auto orig = static_cast<DISPLAYCONFIG_SCALING>(prev_scalings[i]);
+        if (paths[i].targetInfo.scaling != orig) {
+            paths[i].targetInfo.scaling = orig;
+            changed = true;
+        }
+    }
+    if (!changed) return true;
+
+    LONG rc = SetDisplayConfig(np, paths.data(), nm, modes.data(),
+                               SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE);
+    if (rc == ERROR_SUCCESS && log) {
+        log("[ROB-OPT] OK: Restored original Windows display scaling mode.");
+    }
+    return rc == ERROR_SUCCESS;
 }
 
 void get_gpu_info(std::string& gpu_name, int& vram_mb) {

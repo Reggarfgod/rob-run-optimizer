@@ -17,6 +17,7 @@ enum class Profile {
 struct UserOptions {
     Profile profile = Profile::Potato;
     std::string custom_resolution = "Auto";
+    bool stretch_4x3 = false;
     bool exclusive_fullscreen = true;
     int vram_budget_override_mb = 0; // 0 = Auto (DXGI)
 };

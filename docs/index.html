@@ -37,7 +37,7 @@
             </defs>
           </svg>
           <span>ROBOPT</span>
-          <span class="nav-ver">v1.5.0</span>
+          <span class="nav-ver">v1.6.0</span>
         </a>
 
         <nav class="nav-links" aria-label="Primary">
@@ -134,7 +134,7 @@
                 class="btn btn-solid"
                 href="https://github.com/Reggarfgod/rob-run-optimizer/releases/latest/download/RobRunOptimizer.exe"
               >
-                Download v1.5.0 (.exe)
+                Download v1.6.0 (.exe)
               </a>
               <a
                 class="btn btn-ghost"
@@ -223,11 +223,12 @@
                 <div class="mock-header-card">
                   <div class="mock-brand">
                     <span class="mock-wordmark">RobOpt</span>
-                    <span class="mock-ver-pill">v1.5.0</span>
+                    <span class="mock-ver-pill">v1.6.0</span>
                   </div>
                   <div class="mock-header-controls">
                     <select class="mock-select" id="mock-res" aria-label="Preview Resolution">
-                      <option value="Auto">Auto</option>
+                      <option value="Auto">Auto (Native)</option>
+                      <option value="4:3 (Auto)">4:3 Stretched (Auto)</option>
                       <option value="1920x1080">1920x1080</option>
                       <option value="2560x1440">2560x1440</option>
                       <option value="3440x1440">3440x1440</option>
@@ -246,7 +247,7 @@
                 <div class="mock-grid-3">
                   <button class="mock-card active" type="button" data-profile="potato">
                     <strong>Potato Max FPS</strong>
-                    <span>0.8X · AA OFF · MAX</span>
+                    <span>0.7X · NO FX/GRASS · MAX</span>
                   </button>
                   <button class="mock-card" type="button" data-profile="quality">
                     <strong>Max FPS Quality</strong>
@@ -254,7 +255,7 @@
                   </button>
                   <button class="mock-card" type="button" data-profile="competitive">
                     <strong>Competitive FPS</strong>
-                    <span>1.0X · AA OFF · CLEAR</span>
+                    <span>1.0X · NO FX/GRASS · CLEAR</span>
                   </button>
                 </div>
 
@@ -282,6 +283,7 @@
                     value="Auto"
                     aria-label="Custom Resolution"
                   />
+                  <button class="mock-4x3-btn" id="mock-4x3-btn" type="button">4:3 No Bars</button>
                   <button class="mock-apply-btn" id="mock-apply-btn" type="button">Apply</button>
                 </div>
 
@@ -344,25 +346,25 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <article class="pcard">
               <div class="pcard-tag">MAXIMUM FRAMERATE</div>
               <h3>Potato Max FPS</h3>
-              <p>Strips heavy GPU shaders and lowers internal render scale while maintaining full HUD clarity.</p>
+              <p>Maximum possible FPS: disables shadows, grass, post-processing, UI blur, VSync &amp; FPS caps while keeping HUD crisp.</p>
               <ul class="spec-list">
-                <li><span>Render Scale</span><strong>0.8x</strong></li>
-                <li><span>Anti-Aliasing</span><strong>Disabled</strong></li>
-                <li><span>Texture Mipmap Limit</span><strong>2 (Low VRAM)</strong></li>
+                <li><span>Render Scale</span><strong>0.7x</strong></li>
+                <li><span>VSync / FPS Cap</span><strong>Off / Unconstrained</strong></li>
+                <li><span>Post-FX / UI Blur / Grass</span><strong>Disabled</strong></li>
                 <li><span>Shadows / HBAO / SSR / HDR</span><strong>Off</strong></li>
-                <li><span>Grass / Water / Culling</span><strong>Minimum / Low</strong></li>
+                <li><span>Water / Culling / Mipmaps</span><strong>Min / Low / 2</strong></li>
               </ul>
             </article>
 
             <article class="pcard featured">
               <div class="pcard-tag accent">ZERO QUALITY LOSS</div>
               <h3>Max FPS Quality</h3>
-              <p>Built for sharp visuals and high FPS—zero blur, native textures, and zero expensive shadow/light waste.</p>
+              <p>Built for sharp visuals and high FPS—zero blur, native textures, uncapped FPS, and zero expensive shadow/light waste.</p>
               <ul class="spec-list">
                 <li><span>Render Scale</span><strong>1.0x Native</strong></li>
                 <li><span>Anti-Aliasing</span><strong>SMAA</strong></li>
-                <li><span>Texture Mipmap Limit</span><strong>0 (Full Res)</strong></li>
-                <li><span>HDR &amp; Anisotropic</span><strong>Preserved</strong></li>
+                <li><span>VSync / FPS Cap / UI Blur</span><strong>Off / Unconstrained</strong></li>
+                <li><span>HDR &amp; Post-Processing</span><strong>Preserved</strong></li>
                 <li><span>Shadows / Extra Lights / DOF</span><strong>Off</strong></li>
               </ul>
             </article>
@@ -370,12 +372,12 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <article class="pcard">
               <div class="pcard-tag">ESPORTS CLARITY</div>
               <h3>Competitive FPS</h3>
-              <p>Crisp 1.0x native edges without temporal blur, disabling visual clutter for fast target tracking.</p>
+              <p>Crisp 1.0x native or 4:3 stretched edges with zero grass, zero post-FX haze, and uncapped FPS for instant target tracking.</p>
               <ul class="spec-list">
                 <li><span>Render Scale</span><strong>1.0x Native</strong></li>
-                <li><span>Anti-Aliasing</span><strong>Disabled</strong></li>
-                <li><span>Texture Mipmap Limit</span><strong>0 (Full Res)</strong></li>
-                <li><span>LOD Bias</span><strong>0.8</strong></li>
+                <li><span>VSync / FPS Cap</span><strong>Off / Unconstrained</strong></li>
+                <li><span>Grass / Post-FX / UI Blur</span><strong>Disabled</strong></li>
+                <li><span>LOD Bias / AA</span><strong>0.8 / Disabled</strong></li>
                 <li><span>Auto-Exposure / Motion Blur</span><strong>Off</strong></li>
               </ul>
             </article>
@@ -449,13 +451,14 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <div class="bcard">
               <div class="bcard-head">
                 <span class="bcard-kicker">DISPLAY &amp; POWER</span>
-                <span class="bcard-code">PowrProf · HAGS · DXGI</span>
+                <span class="bcard-code">Auto 4:3 · HAGS · DXGI</span>
               </div>
-              <h3>Flip-Model FSE &amp; Zero Sleep Drops</h3>
+              <h3>Auto 4:3 No Black Bars &amp; Flip-Model FSE</h3>
               <p>
-                Enables Hardware-Accelerated GPU Scheduling (<code>HwSchMode = 2</code>), sets High-Performance GPU
-                preference, configures DXGI FSE flags, and uses native <code>PowrProf.dll</code> to turn off AC USB
-                Selective Suspend &amp; PCIe ASPM with 100% min CPU state.
+                Toggle <strong>4:3 No Bars</strong> to auto-compute the sharpest 4:3 resolution for your monitor
+                (<code>1080p &rarr; 1440x1080</code>, <code>1440p &rarr; 1920x1440</code>, <code>4K &rarr; 2880x2160</code>),
+                apply Windows CCD <code>DISPLAYCONFIG_SCALING_STRETCHED</code>, lock Exclusive Fullscreen &amp; max Hz,
+                and enable HAGS + <code>PowrProf.dll</code> zero-sleep power settings.
               </p>
             </div>
 
@@ -533,6 +536,18 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
               </div>
               <div class="faq-item">
                 <button class="faq-q" type="button">
+                  <span>How does Auto 4:3 Stretched work without black bars?</span>
+                  <span class="faq-plus">+</span>
+                </button>
+                <div class="faq-a">
+                  Click <strong>4:3 No Bars</strong> in RobOpt: it detects your monitor&rsquo;s native panel height
+                  (e.g. <code>1080p &rarr; 1440x1080</code>, <code>1440p &rarr; 1920x1440</code>), switches Windows CCD
+                  scaling to <code>Stretched</code>, unlocks Unity <code>Use Native = 0</code> with max monitor Hz, and
+                  enforces Exclusive Fullscreen. <strong>Revert All</strong> restores your original scaling.
+                </div>
+              </div>
+              <div class="faq-item">
+                <button class="faq-q" type="button">
                   <span>Can I use this on laptops with Modern Standby (S0)?</span>
                   <span class="faq-plus">+</span>
                 </button>
@@ -550,8 +565,20 @@ Backups path: %LOCALAPPDATA%\RobOpt\backups</pre>
             <div class="changelog-list">
               <article class="cl-entry">
                 <div class="cl-head">
-                  <span class="cl-tag">v1.5.0</span>
+                  <span class="cl-tag">v1.6.0</span>
                   <span class="cl-badge">LATEST</span>
+                  <span class="cl-date">Max FPS &amp; Auto 4:3</span>
+                </div>
+                <ul>
+                  <li>Added one-click <strong>4:3 No Bars</strong> auto-detection matching any monitor (<code>1080p &rarr; 1440x1080</code>, <code>1440p &rarr; 1920x1440</code>, <code>4K &rarr; 2880x2160</code>) with Windows CCD <code>DISPLAYCONFIG_SCALING_STRETCHED</code> &amp; full revert.</li>
+                  <li>Unlocked hidden ROB RUN max-FPS settings: forced <code>vsync_setting = false</code>, <code>frame_rate_setting = 0</code> (Unconstrained), <code>ui_blur_setting = false</code>, <code>lod_cross_fade_setting = false</code>, <code>post_processing_setting = false</code> &amp; <code>settings_grass = disabled</code> in Potato/Competitive.</li>
+                  <li>Fixed Unity <code>Use Native = 0</code> and max refresh-rate preservation for custom &amp; 4:3 resolutions.</li>
+                </ul>
+              </article>
+
+              <article class="cl-entry">
+                <div class="cl-head">
+                  <span class="cl-tag">v1.5.0</span>
                   <span class="cl-date">Stock Ping Fix</span>
                 </div>
                 <ul>

@@ -18,7 +18,9 @@ std::string get_system_summary(const fs::path& backup_root) {
     fs::path game_dir = winu::find_rob_run_game_dir(libs);
     fs::path settings_dir = winu::get_local_low_path() / "Kefir" / "ROB RUN" / "settings";
     int w = 1920, h = 1080, hz = 60;
-    winu::get_native_resolution(w, h, &hz);
+    winu::get_monitor_native_resolution(w, h, &hz);
+    int w43 = 1440, h43 = 1080, hz43 = hz;
+    winu::compute_auto_4x3_resolution(w43, h43, &hz43);
     std::string gpu_name;
     int vram = 4096;
     winu::get_gpu_info(gpu_name, vram);
@@ -43,6 +45,7 @@ std::string get_system_summary(const fs::path& backup_root) {
     oss << "RobOpt — Universal ROB RUN Optimizer (Native C++)\n\n"
         << "GPU: " << gpu_name << " (" << vram << " MB VRAM)\n"
         << "Display (Native): " << w << "x" << h << " @ " << hz << " Hz\n"
+        << "Auto 4:3 (No Bars): " << w43 << "x" << h43 << " @ " << hz43 << " Hz\n"
         << "Active Network: " << (nic_names.empty() ? "None detected" : nic_names[0]) << "\n"
         << "Active Power Plan: " << (pp.empty() ? "Unknown" : pp) << "\n"
         << "Steam Root: " << (steam_root.empty() ? "Not found" : winu::wide_to_utf8(steam_root.wstring())) << "\n"
@@ -291,9 +294,22 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
                 if (ue->type == j::Type::Bool && ue->bool_val && winu::reg_key_exists(HKEY_CURRENT_USER, kUnityRegPath)) {
                     restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Width_h182942802", st.get("PrevUnityWidth"));
                     restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Height_h2627697771", st.get("PrevUnityHeight"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Window Width_h2524650974", st.get("PrevUnityWinWidth"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Window Height_h1684712807", st.get("PrevUnityWinHeight"));
                     restore_dw_reg(kUnityRegPath, L"Screenmanager Resolution Use Native_h1405027254", st.get("PrevUnityUseNative"));
                     restore_dw_reg(kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806", st.get("PrevUnityFullscreenMode"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500", st.get("PrevUnityRefreshNum"));
+                    restore_dw_reg(kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599", st.get("PrevUnityRefreshDen"));
                     log("[ROB-OPT] OK: Reverted Unity display registry.");
+                }
+            }
+            if (const j::Value* ds = st.get("PrevDisplayScalings")) {
+                if (ds->type == j::Type::Array && !ds->arr_val.empty()) {
+                    std::vector<int> prev_scalings;
+                    for (const auto& item : ds->arr_val) {
+                        if (item.type == j::Type::Number) prev_scalings.push_back(static_cast<int>(item.int_val));
+                    }
+                    winu::restore_display_scaling(prev_scalings, log);
                 }
             }
         } catch (...) { }

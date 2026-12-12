@@ -77,10 +77,38 @@ void save_initial_user_state(const fs::path& backup_dir, const fs::path& game_ex
     st.set("UnityRegExisted", j::Value::make_bool(winu::reg_key_exists(HKEY_CURRENT_USER, kUnityRegPath)));
     st.set("PrevUnityWidth", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Width_h182942802"));
     st.set("PrevUnityHeight", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Height_h2627697771"));
+    st.set("PrevUnityWinWidth", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Window Width_h2524650974"));
+    st.set("PrevUnityWinHeight", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Window Height_h1684712807"));
     st.set("PrevUnityUseNative", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Use Native_h1405027254"));
     st.set("PrevUnityFullscreenMode", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806"));
+    st.set("PrevUnityRefreshNum", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500"));
+    st.set("PrevUnityRefreshDen", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599"));
+    st.set("PrevDisplayScalings", j::Value::make_array());
 
     winu::write_file_bytes(state_file, j::dump(st, true));
+}
+
+bool is_auto_4x3_token(const std::string& raw) {
+    std::string s = winu::to_lower(raw);
+    return s == "4:3" || s == "4x3" || s == "4:3 auto" || s == "auto 4:3" ||
+           s == "4:3 stretched" || s == "4:3 stretched (auto)";
+}
+
+void record_display_scalings_if_missing(const fs::path& backup_dir, const std::vector<int>& prev_scalings) {
+    if (prev_scalings.empty()) return;
+    fs::path state_file = backup_dir / "user_state_backup.json";
+    std::string raw;
+    if (!winu::read_file_bytes(state_file, raw)) return;
+    try {
+        j::Value st = j::parse(raw);
+        const j::Value* cur = st.get("PrevDisplayScalings");
+        if (!cur || cur->type != j::Type::Array || cur->arr_val.empty()) {
+            j::Value arr = j::Value::make_array();
+            for (int v : prev_scalings) arr.arr_val.push_back(j::Value::make_int(v));
+            st.set("PrevDisplayScalings", arr);
+            winu::write_file_bytes(state_file, j::dump(st, true));
+        }
+    } catch (...) { }
 }
 
 bool update_vdf_launch_options(const fs::path& vdf_path, const std::string& new_val, std::string& prev_val, bool only_if_robrun_hook) {
@@ -225,25 +253,54 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
     log("[ROB-OPT] ROB RUN    : " + (game_dir.empty() ? std::string("Not found") : winu::wide_to_utf8(game_dir.wstring())));
     log("[ROB-OPT] Settings   : " + winu::wide_to_utf8(settings_dir.wstring()));
 
-    int res_w = 1920, res_h = 1080;
-    winu::get_native_resolution(res_w, res_h);
-    if (!opts.custom_resolution.empty() && winu::to_lower(opts.custom_resolution) != "auto") {
+    int nat_w = 1920, nat_h = 1080, nat_hz = 60;
+    winu::get_monitor_native_resolution(nat_w, nat_h, &nat_hz);
+
+    int res_w = nat_w, res_h = nat_h, target_hz = nat_hz;
+    bool want_4x3 = opts.stretch_4x3 || is_auto_4x3_token(opts.custom_resolution);
+    bool stretched_mode = false;
+
+    if (want_4x3) {
+        bool exact_ok = true;
+        winu::compute_auto_4x3_resolution(res_w, res_h, &target_hz, &exact_ok);
+        stretched_mode = true;
+        log("[ROB-OPT] Auto 4:3 Stretched for monitor " + std::to_string(nat_w) + "x" + std::to_string(nat_h) +
+            " -> " + std::to_string(res_w) + "x" + std::to_string(res_h) + " @ " + std::to_string(target_hz) + "Hz" +
+            (exact_ok ? "" : " (nearest driver-supported 4:3 mode)"));
+    } else if (!opts.custom_resolution.empty() && winu::to_lower(opts.custom_resolution) != "auto") {
         std::regex re_res(R"rx(^(\d{3,5})x(\d{3,5})$)rx");
         std::smatch mr;
         if (std::regex_match(opts.custom_resolution, mr, re_res)) {
             int cw = std::stoi(mr[1].str());
             int ch = std::stoi(mr[2].str());
-            if (cw >= 640 && ch >= 480) { res_w = cw; res_h = ch; }
+            if (cw >= 640 && ch >= 480) {
+                res_w = cw;
+                res_h = ch;
+                winu::get_mode_max_hz(res_w, res_h, target_hz);
+                if (cw * nat_h != ch * nat_w) stretched_mode = true;
+            }
         } else {
             log("[ROB-OPT] WARNING: Invalid custom resolution '" + opts.custom_resolution + "', using native.");
         }
     }
+
+    bool use_exclusive_fs = opts.exclusive_fullscreen || stretched_mode;
+    if (stretched_mode && !opts.exclusive_fullscreen) {
+        log("[ROB-OPT] INFO: Switched Fullscreen -> Exclusive (Low Latency) so 4:3 / stretched resolution fills the panel without black bars.");
+    }
+
     std::string res_text = std::to_string(res_w) + "x" + std::to_string(res_h);
     int vram_mb = winu::get_gpu_vram_mb();
 
     save_initial_user_state(backup_dir, game_exe, eac_exe);
     activate_high_perf_power_plan(log);
     tune_active_power_ac_subsettings(log);
+
+    if (stretched_mode) {
+        std::vector<int> prev_scalings;
+        winu::set_display_stretched_scaling(&prev_scalings, log);
+        record_display_scalings_if_missing(backup_dir, prev_scalings);
+    }
 
     // GPU Preference (GpuPreference=2; without forcing SwapEffectUpgradeEnable=1)
     std::error_code ec;
@@ -269,7 +326,7 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kBgAppsRegPath, L"GlobalUserDisabled", 1);
     if (!game_exe.empty() && fs::exists(game_exe, ec)) {
-        if (opts.exclusive_fullscreen) {
+        if (use_exclusive_fs) {
             winu::reg_write_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(), L"~ DISABLEDXMAXIMIZEDWINDOWEDMODE");
         } else {
             winu::reg_delete_value(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring());
@@ -316,7 +373,11 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
                 cfg.set("cast_shadow_setting", j::Value::make_string("disabled"));
                 cfg.set("additional_lights_setting", j::Value::make_bool(false));
                 cfg.set("additional_cast_lights_setting", j::Value::make_bool(false));
+                cfg.set("post_processing_setting", j::Value::make_bool(prof == Profile::FullQuality));
+                cfg.set("vsync_setting", j::Value::make_bool(false));
+                cfg.set("frame_rate_setting", j::Value::make_int(0)); // Unconstrained
                 cfg.set("depth_of_field", j::Value::make_bool(false));
+                cfg.set("lod_cross_fade_setting", j::Value::make_bool(false));
                 if (prof != Profile::FullQuality) {
                     cfg.set("hdr_setting", j::Value::make_bool(false));
                 }
@@ -324,7 +385,8 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
                 cfg.set("screen_space_reflections_setting", j::Value::make_bool(false));
                 cfg.set("auto_exposure_setting", j::Value::make_bool(false));
                 cfg.set("motion_blur_setting", j::Value::make_bool(false));
-                cfg.set("settings_grass", j::Value::make_string("low"));
+                cfg.set("ui_blur_setting", j::Value::make_bool(false));
+                cfg.set("settings_grass", j::Value::make_string(prof == Profile::FullQuality ? "low" : "disabled"));
                 cfg.set("grass_vibile_distance_factor_setting", j::Value::make_string("low"));
                 cfg.set("settings_water", j::Value::make_string("minimum"));
                 cfg.set("renderers_culling_preset_id_setting", j::Value::make_string("low"));
@@ -342,8 +404,8 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
                 cfg.set("performance_info_packet_loss", j::Value::make_bool(true));
 
                 if (prof == Profile::Potato) {
-                    cfg.set("render_scale_setting", j::Value::make_double(0.8));
-                    cfg.set("lod_bias_setting", j::Value::make_double(0.6));
+                    cfg.set("render_scale_setting", j::Value::make_double(0.7));
+                    cfg.set("lod_bias_setting", j::Value::make_double(0.5));
                     cfg.set("global_texture_mipmap_limit", j::Value::make_int(2));
                 } else if (prof == Profile::FullQuality) {
                     cfg.set("render_scale_setting", j::Value::make_double(1.0));
@@ -356,7 +418,7 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
                 }
 
                 if (winu::write_file_bytes(df, j::dump(cfg, false))) {
-                    log("[ROB-OPT] OK: Updated " + winu::wide_to_utf8(df.filename().wstring()) + " [" + prof_name + " | " + res_text + " | VRAM budget " + std::to_string(budget_mb) + "MB (detected " + std::to_string(vram_mb) + "MB)]");
+                    log("[ROB-OPT] OK: Updated " + winu::wide_to_utf8(df.filename().wstring()) + " [" + prof_name + " | " + res_text + " | Uncapped FPS, VSync Off, UI Blur Off | VRAM budget " + std::to_string(budget_mb) + "MB (detected " + std::to_string(vram_mb) + "MB)]");
                 }
             } catch (const std::exception& ex) {
                 log(std::string("[ROB-OPT] ERROR parsing settings JSON: ") + ex.what());
@@ -364,12 +426,19 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
         }
 
         if (winu::reg_key_exists(HKEY_CURRENT_USER, kUnityRegPath)) {
+            bool is_native = (res_w == nat_w && res_h == nat_h);
             winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Width_h182942802", static_cast<DWORD>(res_w));
             winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Height_h2627697771", static_cast<DWORD>(res_h));
-            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Use Native_h1405027254", 1);
-            DWORD fs_mode = opts.exclusive_fullscreen ? 0 : 1;
+            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Window Width_h2524650974", static_cast<DWORD>(res_w));
+            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Window Height_h1684712807", static_cast<DWORD>(res_h));
+            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Resolution Use Native_h1405027254", is_native ? 1u : 0u);
+            if (target_hz > 0) {
+                winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500", static_cast<DWORD>(target_hz) * 1000u);
+                winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599", 1000u);
+            }
+            DWORD fs_mode = use_exclusive_fs ? 0 : 1;
             winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806", fs_mode);
-            log("[ROB-OPT] OK: Set Unity " + res_text + (opts.exclusive_fullscreen ? " Exclusive Fullscreen" : " Borderless Fullscreen") + " registry.");
+            log("[ROB-OPT] OK: Set Unity " + res_text + " @ " + std::to_string(target_hz) + "Hz " + (use_exclusive_fs ? "Exclusive Fullscreen" : "Borderless Fullscreen") + " (UseNative=" + (is_native ? "1" : "0") + ").");
         }
     }
 
