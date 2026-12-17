@@ -66,6 +66,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         bool has_launch = false;
         bool no_switch = false;
         bool has_profile = false;
+        bool cli_exclusive = false;
         robopt::Profile cli_prof = robopt::Profile::Potato;
         std::string cli_res = "Auto";
         double cli_scale = 0.0;
@@ -80,6 +81,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             else if (a == L"/display-native" || a == L"-display-native") { has_display_native = true; }
             else if (a == L"/launch" || a == L"-launch" || a == L"/play" || a == L"-play") { has_launch = true; }
             else if (a == L"/no-switch" || a == L"-no-switch") { no_switch = true; }
+            else if (a == L"/exclusive" || a == L"-exclusive") { cli_exclusive = true; }
             else if (a == L"/admin" || a == L"-admin") { has_admin = true; }
             else if (a == L"/restore" || a == L"-restore" || a == L"/revert" || a == L"-revert") { has_restore = true; }
             else if (a == L"/reset-network" || a == L"-reset-network" || a == L"/net-reset" || a == L"-net-reset") { has_net_reset = true; }
@@ -117,7 +119,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             opts.stretch_4x3 = has_4x3_on;
             opts.switch_display_for_4x3 = !no_switch;
             opts.custom_resolution = has_4x3_on ? "4:3 (Auto)" : cli_res;
-            opts.exclusive_fullscreen = true;
+            opts.exclusive_fullscreen = cli_exclusive;
             opts.render_scale_override = cli_scale;
             robopt::apply_user_optimization(opts, backup_root, cli_log);
         } else if (has_4x3_on) {

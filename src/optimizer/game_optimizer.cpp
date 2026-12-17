@@ -35,6 +35,11 @@ void save_initial_user_state(const fs::path& backup_dir, const fs::path& game_ex
     } else {
         st.set("PrevEacGpuPref", j::Value::make_null());
     }
+    if (winu::reg_read_string(HKEY_CURRENT_USER, kGpuPrefRegPath, L"DirectXUserGlobalSettings", tmp)) {
+        st.set("PrevDirectXGlobalSettings", j::Value::make_string(winu::wide_to_utf8(tmp)));
+    } else {
+        st.set("PrevDirectXGlobalSettings", j::Value::make_null());
+    }
 
     auto read_dw = [](HKEY root, const wchar_t* key, const wchar_t* name) -> j::Value {
         DWORD d = 0;
@@ -56,26 +61,16 @@ void save_initial_user_state(const fs::path& backup_dir, const fs::path& game_ex
     {
         GUID active_g{};
         if (!pp.empty() && str_to_guid(pp, active_g)) {
-            GUID sub_proc{}, set_minproc{}, set_maxproc{}, set_mincores{}, set_boost{}, set_epp{};
-            GUID sub_pcie{}, set_aspm{}, sub_usb{}, set_usbsus{};
-            str_to_guid("54533251-82be-4824-96c1-47b60b740d00", sub_proc);
-            str_to_guid("893dee8e-2bef-41e0-89c6-b55d0929964c", set_minproc);
-            str_to_guid("bc53a6e6-912d-4c8d-b2d1-25b214959c03", set_maxproc);
-            str_to_guid("0cc5b647-c1df-4637-891a-dec35c318583", set_mincores);
-            str_to_guid("be337238-0d82-4146-a960-4f3749d470c7", set_boost);
-            str_to_guid("36687f9e-e3a5-4dbf-b1dc-15eb381c6863", set_epp);
-            str_to_guid("501a4d13-42af-4429-9fd1-a8218c268e20", sub_pcie);
-            str_to_guid("ee12f906-d277-404b-b6da-e5fa1a576df5", set_aspm);
-            str_to_guid("2a737441-1930-4402-8d77-b2bebba308a3", sub_usb);
-            str_to_guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226", set_usbsus);
-            DWORD val = 0;
-            st.set("PrevAcMinProc", read_power_ac_index(active_g, sub_proc, set_minproc, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcMaxProc", read_power_ac_index(active_g, sub_proc, set_maxproc, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcMinCores", read_power_ac_index(active_g, sub_proc, set_mincores, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcBoostMode", read_power_ac_index(active_g, sub_proc, set_boost, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcEpp", read_power_ac_index(active_g, sub_proc, set_epp, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcPcieAspm", read_power_ac_index(active_g, sub_pcie, set_aspm, val) ? j::Value::make_int(val) : j::Value::make_null());
-            st.set("PrevAcUsbSuspend", read_power_ac_index(active_g, sub_usb, set_usbsus, val) ? j::Value::make_int(val) : j::Value::make_null());
+            for (const auto& spec : get_tuned_power_specs()) {
+                GUID sub{}, set{};
+                DWORD val = 0;
+                if (str_to_guid(spec.sub_guid, sub) && str_to_guid(spec.set_guid, set) &&
+                    read_power_ac_index(active_g, sub, set, val)) {
+                    st.set(spec.backup_key, j::Value::make_int(val));
+                } else {
+                    st.set(spec.backup_key, j::Value::make_null());
+                }
+            }
         }
     }
     if (!game_exe.empty() && winu::reg_read_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(), tmp)) {
@@ -93,6 +88,8 @@ void save_initial_user_state(const fs::path& backup_dir, const fs::path& game_ex
     st.set("PrevUnityFullscreenMode", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806"));
     st.set("PrevUnityRefreshNum", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500"));
     st.set("PrevUnityRefreshDen", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599"));
+    st.set("PrevUnityNativeRefreshNum", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Numerator_h4243137005"));
+    st.set("PrevUnityNativeRefreshDen", read_dw(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Denominator_h3121420550"));
     st.set("PrevDisplayScalings", j::Value::make_array());
 
     winu::write_file_bytes(state_file, j::dump(st, true));
@@ -147,10 +144,35 @@ void write_unity_display_reg(int res_w, int res_h, int target_hz, bool is_native
     if (target_hz > 0) {
         winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500", static_cast<DWORD>(target_hz) * 1000u);
         winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599", 1000u);
+        DWORD cur_num = 0, cur_den = 0;
+        bool keep_exact_native = is_native &&
+            winu::reg_read_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Numerator_h4243137005", cur_num) &&
+            winu::reg_read_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Denominator_h3121420550", cur_den) &&
+            cur_den > 0 && static_cast<int>((cur_num + cur_den / 2) / cur_den) == target_hz;
+        if (!keep_exact_native) {
+            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Numerator_h4243137005", static_cast<DWORD>(target_hz) * 1000u);
+            winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Native RefreshRate Denominator_h3121420550", 1000u);
+        }
     }
     winu::reg_write_dword(HKEY_CURRENT_USER, kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806", exclusive_fs ? 0u : 1u);
     log("[ROB-OPT] OK: Set Unity " + std::to_string(res_w) + "x" + std::to_string(res_h) + " @ " + std::to_string(target_hz) +
-        "Hz " + (exclusive_fs ? "Exclusive Fullscreen" : "Borderless Fullscreen") + " (UseNative=" + (is_native ? "1" : "0") + ").");
+        "Hz " + (exclusive_fs ? "Exclusive Fullscreen" : "Borderless (Flip-Model)") + " (UseNative=" + (is_native ? "1" : "0") + ").");
+}
+
+void enable_global_flip_vrr_prefs() {
+    std::wstring cur;
+    winu::reg_read_string(HKEY_CURRENT_USER, kGpuPrefRegPath, L"DirectXUserGlobalSettings", cur);
+    std::wstring updated = cur;
+    if (!updated.empty() && updated.back() != L';') updated.push_back(L';');
+    if (updated.find(L"SwapEffectUpgradeEnable=") == std::wstring::npos) {
+        updated += L"SwapEffectUpgradeEnable=1;";
+    }
+    if (updated.find(L"VRROptimizeEnable=") == std::wstring::npos) {
+        updated += L"VRROptimizeEnable=1;";
+    }
+    if (updated != cur) {
+        winu::reg_write_string(HKEY_CURRENT_USER, kGpuPrefRegPath, L"DirectXUserGlobalSettings", updated);
+    }
 }
 
 void update_dat_resolution_only(const std::vector<fs::path>& dat_files, const std::string& res_text, const LogFn& log) {
@@ -229,16 +251,16 @@ bool update_vdf_launch_options(const fs::path& vdf_path, const std::string& new_
 
 int recommended_texture_budget_mb(Profile prof, int vram_mb) {
     if (prof == Profile::Potato) {
-        if (vram_mb >= 6000) return 2048;
+        if (vram_mb >= 5500) return 2048;
         if (vram_mb >= 3500) return 1024;
         return 512;
     } else if (prof == Profile::FullQuality) {
-        if (vram_mb >= 8000) return 3072;
+        if (vram_mb >= 7500) return 3072;
         if (vram_mb >= 5500) return 2048;
         if (vram_mb >= 3500) return 1024;
         return 512;
     } else {
-        if (vram_mb >= 8000) return 3072;
+        if (vram_mb >= 7500) return 3072;
         if (vram_mb >= 5500) return 2048;
         if (vram_mb >= 3500) return 1024;
         return 512;
@@ -344,8 +366,8 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
         }
     }
 
-    bool use_exclusive_fs = opts.exclusive_fullscreen || stretched_mode;
-    if (stretched_mode && !opts.exclusive_fullscreen) {
+    bool use_exclusive_fs = opts.exclusive_fullscreen || (stretched_mode && !opts.switch_display_for_4x3);
+    if (stretched_mode && !opts.switch_display_for_4x3 && !opts.exclusive_fullscreen) {
         log("[ROB-OPT] INFO: Switched Fullscreen -> Exclusive Fullscreen for stretched resolution.");
     }
 
@@ -365,17 +387,18 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
         }
     }
 
-    // GPU Preference (add SwapEffectUpgradeEnable=1 in Borderless for Windows 11 Flip-Model boost)
+    // GPU Preference (always enable SwapEffectUpgradeEnable=1 for Windows 11 DX11 Flip-Model & VRR)
     std::error_code ec;
-    const wchar_t* gpu_pref_val = use_exclusive_fs ? L"GpuPreference=2;" : L"GpuPreference=2;SwapEffectUpgradeEnable=1;";
+    const wchar_t* gpu_pref_val = L"GpuPreference=2;SwapEffectUpgradeEnable=1;";
     if (!game_exe.empty() && fs::exists(game_exe, ec)) {
         winu::reg_write_string(HKEY_CURRENT_USER, kGpuPrefRegPath, game_exe.wstring(), gpu_pref_val);
     }
     if (!eac_exe.empty() && fs::exists(eac_exe, ec)) {
         winu::reg_write_string(HKEY_CURRENT_USER, kGpuPrefRegPath, eac_exe.wstring(), L"GpuPreference=2;");
     }
-    log(std::string("[ROB-OPT] OK: Assigned High-Performance dedicated GPU") +
-        (use_exclusive_fs ? " for ROB RUN." : " + Flip-Model Windowed Optimizations for ROB RUN."));
+    enable_global_flip_vrr_prefs();
+    log(std::string("[ROB-OPT] OK: Assigned High-Performance dedicated GPU + Flip-Model/VRR optimizations") +
+        (use_exclusive_fs ? " (Exclusive Fullscreen)." : " (Borderless Independent Flip)."));
 
     // Windows Game Mode, FSE & DVR
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameBarRegPath, L"AutoGameModeEnabled", 1);
@@ -385,18 +408,18 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameDvrRegPath, L"AppCaptureEnabled", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameDvrRegPath, L"HistoricalCaptureEnabled", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_Enabled", 0);
-    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_FSEBehaviorMode", 2);
-    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode", 1);
-    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible", 1);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_FSEBehaviorMode", use_exclusive_fs ? 2u : 0u);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_HonorUserFSEBehaviorMode", use_exclusive_fs ? 1u : 0u);
+    winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_DXGIHonorFSEWindowsCompatible", use_exclusive_fs ? 1u : 0u);
     winu::reg_write_dword(HKEY_CURRENT_USER, kGameCfgStorePath, L"GameDVR_EFSEFeatureFlags", 0);
     winu::reg_write_dword(HKEY_CURRENT_USER, kBgAppsRegPath, L"GlobalUserDisabled", 1);
     if (!game_exe.empty() && fs::exists(game_exe, ec)) {
         winu::reg_write_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(),
                                use_exclusive_fs ? L"~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE" : L"~ HIGHDPIAWARE");
     }
-    log("[ROB-OPT] OK: Enabled Game Mode, FSE flip-model flags & disabled Game DVR + background UWP apps.");
+    log("[ROB-OPT] OK: Enabled Game Mode, Flip-Model/FSE flags & disabled Game DVR + background UWP apps.");
 
-    bool rob_running = winu::is_process_running(L"rob run.exe");
+    bool rob_running = winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe");
     bool steam_running = winu::is_process_running(L"steam.exe");
 
     // Back up existing settings_*.dat
@@ -451,7 +474,7 @@ void apply_user_optimization(const UserOptions& opts, const fs::path& backup_roo
 
                 if (prof == Profile::Potato) {
                     cfg.set("render_scale_setting", j::Value::make_double(final_scale));
-                    cfg.set("lod_bias_setting", j::Value::make_double(0.35));
+                    cfg.set("lod_bias_setting", j::Value::make_double(0.30));
                     cfg.set("global_texture_mipmap_limit", j::Value::make_int(2));
                 } else if (prof == Profile::FullQuality) {
                     cfg.set("render_scale_setting", j::Value::make_double(final_scale));
@@ -512,11 +535,14 @@ void apply_4x3_stretched(const fs::path& backup_root, bool switch_display, const
     }
 
     std::error_code ec;
+    bool use_excl = !switch_display;
     if (!game_exe.empty() && fs::exists(game_exe, ec)) {
-        winu::reg_write_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(), L"~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE");
+        winu::reg_write_string(HKEY_CURRENT_USER, kGpuPrefRegPath, game_exe.wstring(), L"GpuPreference=2;SwapEffectUpgradeEnable=1;");
+        winu::reg_write_string(HKEY_CURRENT_USER, kAppCompatLayersPath, game_exe.wstring(),
+                               use_excl ? L"~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE" : L"~ HIGHDPIAWARE");
     }
 
-    if (winu::is_process_running(L"rob run.exe")) {
+    if (winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe")) {
         log("[4:3] WARNING: ROB RUN is currently running! Close ROB RUN and re-apply 4:3 ON to update settings_*.dat.");
     } else {
         auto dat_files = collect_settings_dat_files(settings_dir, backup_dir, log);
@@ -525,7 +551,7 @@ void apply_4x3_stretched(const fs::path& backup_root, bool switch_display, const
         } else {
             update_dat_resolution_only(dat_files, res_text, log);
         }
-        write_unity_display_reg(w43, h43, hz43, false, true, log);
+        write_unity_display_reg(w43, h43, hz43, false, use_excl, log);
     }
     log("[4:3] OK: 4:3 Stretched (No Black Bars) is ON.");
 }
@@ -556,14 +582,14 @@ void disable_4x3_stretched(const fs::path& backup_root, const LogFn& log) {
         } catch (...) { }
     }
 
-    if (winu::is_process_running(L"rob run.exe")) {
+    if (winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe")) {
         log("[4:3] WARNING: ROB RUN is currently running! Close ROB RUN and click '4:3 OFF' again to restore settings_*.dat.");
     } else {
         auto dat_files = collect_settings_dat_files(settings_dir, backup_dir, log);
         if (!dat_files.empty()) {
             update_dat_resolution_only(dat_files, nat_text, log);
         }
-        write_unity_display_reg(nat_w, nat_h, nat_hz, true, true, log);
+        write_unity_display_reg(nat_w, nat_h, nat_hz, true, false, log);
     }
     log("[4:3] OK: 4:3 Stretched is OFF (restored native " + nat_text + " @ " + std::to_string(nat_hz) + "Hz).");
 }

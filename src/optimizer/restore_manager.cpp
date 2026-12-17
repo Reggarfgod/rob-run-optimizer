@@ -192,6 +192,10 @@ void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) 
                 if (const j::Value* v = b.get("Games_ClockRate")) {
                     if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", static_cast<DWORD>(v->int_val));
                 }
+                if (const j::Value* v = b.get("Games_LatencySensitive")) {
+                    if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Latency Sensitive");
+                    else if (v->type == j::Type::String) winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Latency Sensitive", winu::utf8_to_wide(v->str_val));
+                }
             }
             if (const j::Value* v = b.get("Win32PrioritySeparation")) {
                 if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", static_cast<DWORD>(v->int_val));
@@ -199,6 +203,10 @@ void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) 
             if (const j::Value* v = b.get("GlobalTimerResolutionRequests")) {
                 if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests");
                 else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", static_cast<DWORD>(v->int_val));
+            }
+            if (const j::Value* v = b.get("DisablePagingExecutive")) {
+                if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kMemMgmtPath, L"DisablePagingExecutive");
+                else if (v->type == j::Type::Number) winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMemMgmtPath, L"DisablePagingExecutive", static_cast<DWORD>(v->int_val));
             }
             if (const j::Value* v = b.get("PowerThrottlingOff")) {
                 if (v->type == j::Type::Null) winu::reg_delete_value(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff");
@@ -219,7 +227,9 @@ void restore_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) 
 }
 
 void restore_all(const fs::path& backup_root, const LogFn& log) {
-    if (winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"steam.exe")) {
+    if (winu::is_process_running(L"rob run.exe") ||
+        winu::is_process_running(L"start_protected_game.exe") ||
+        winu::is_process_running(L"steam.exe")) {
         log("[ROB-OPT] WARNING: Close ROB RUN and Steam before reverting so files aren't overwritten.");
         return;
     }
@@ -271,23 +281,15 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
             j::Value st = j::parse(raw);
             if (const j::Value* v = st.get("PowerPlanGuid")) {
                 if (v->type == j::Type::String) {
-                    const j::Value* mv = st.get("PrevAcMinProc");
-                    const j::Value* xv = st.get("PrevAcMaxProc");
-                    const j::Value* pv = st.get("PrevAcPcieAspm");
-                    const j::Value* uv = st.get("PrevAcUsbSuspend");
-                    const j::Value* cv = st.get("PrevAcMinCores");
-                    const j::Value* bv = st.get("PrevAcBoostMode");
-                    const j::Value* ev = st.get("PrevAcEpp");
-                    restore_power_settings(
-                        v->str_val,
-                        mv && mv->type == j::Type::Number, mv ? static_cast<DWORD>(mv->int_val) : 0,
-                        xv && xv->type == j::Type::Number, xv ? static_cast<DWORD>(xv->int_val) : 0,
-                        pv && pv->type == j::Type::Number, pv ? static_cast<DWORD>(pv->int_val) : 0,
-                        uv && uv->type == j::Type::Number, uv ? static_cast<DWORD>(uv->int_val) : 0,
-                        cv && cv->type == j::Type::Number, cv ? static_cast<DWORD>(cv->int_val) : 0,
-                        bv && bv->type == j::Type::Number, bv ? static_cast<DWORD>(bv->int_val) : 0,
-                        ev && ev->type == j::Type::Number, ev ? static_cast<DWORD>(ev->int_val) : 0,
-                        log);
+                    std::vector<std::pair<std::string, DWORD>> saved_ac_vals;
+                    for (const auto& spec : get_tuned_power_specs()) {
+                        if (const j::Value* sv = st.get(spec.backup_key)) {
+                            if (sv->type == j::Type::Number) {
+                                saved_ac_vals.emplace_back(spec.backup_key, static_cast<DWORD>(sv->int_val));
+                            }
+                        }
+                    }
+                    restore_power_settings(v->str_val, saved_ac_vals, log);
                 }
             }
 
@@ -311,6 +313,9 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
                 if (ee->type == j::Type::String) restore_str_reg(kGpuPrefRegPath, winu::utf8_to_wide(ee->str_val), st.get("PrevEacGpuPref"));
             }
             if (!eac_exe.empty()) restore_str_reg(kGpuPrefRegPath, eac_exe.wstring(), st.get("PrevEacGpuPref"));
+            if (st.has("PrevDirectXGlobalSettings")) {
+                restore_str_reg(kGpuPrefRegPath, L"DirectXUserGlobalSettings", st.get("PrevDirectXGlobalSettings"));
+            }
             log("[ROB-OPT] OK: Reverted UserGpuPreferences & AppCompat layers.");
 
             restore_dw_reg(kGameBarRegPath, L"AutoGameModeEnabled", st.get("PrevAutoGameMode"));
@@ -337,6 +342,12 @@ void restore_all(const fs::path& backup_root, const LogFn& log) {
                     restore_dw_reg(kUnityRegPath, L"Screenmanager Fullscreen mode_h3630240806", st.get("PrevUnityFullscreenMode"));
                     restore_dw_reg(kUnityRegPath, L"Screenmanager RefreshRate Numerator_h3473131500", st.get("PrevUnityRefreshNum"));
                     restore_dw_reg(kUnityRegPath, L"Screenmanager RefreshRate Denominator_h3597814599", st.get("PrevUnityRefreshDen"));
+                    if (st.has("PrevUnityNativeRefreshNum")) {
+                        restore_dw_reg(kUnityRegPath, L"Screenmanager Native RefreshRate Numerator_h4243137005", st.get("PrevUnityNativeRefreshNum"));
+                    }
+                    if (st.has("PrevUnityNativeRefreshDen")) {
+                        restore_dw_reg(kUnityRegPath, L"Screenmanager Native RefreshRate Denominator_h3121420550", st.get("PrevUnityNativeRefreshDen"));
+                    }
                     log("[ROB-OPT] OK: Reverted Unity display registry.");
                 }
             }

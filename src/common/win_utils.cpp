@@ -231,19 +231,21 @@ std::wstring get_self_exe_path() {
 
 bool close_game_and_steam(const LogFn& log) {
     log("[UI] Closing ROB RUN and exiting Steam...");
-    for (DWORD pid : get_pids_by_name(L"rob run.exe")) {
-        EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
-            DWORD wpid = 0;
-            GetWindowThreadProcessId(hwnd, &wpid);
-            if (wpid == static_cast<DWORD>(lp)) {
-                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    for (const wchar_t* proc_name : {L"rob run.exe", L"start_protected_game.exe"}) {
+        for (DWORD pid : get_pids_by_name(proc_name)) {
+            EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+                DWORD wpid = 0;
+                GetWindowThreadProcessId(hwnd, &wpid);
+                if (wpid == static_cast<DWORD>(lp)) {
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
+                return TRUE;
+            }, static_cast<LPARAM>(pid));
+            HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+            if (h) {
+                if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0) TerminateProcess(h, 0);
+                CloseHandle(h);
             }
-            return TRUE;
-        }, static_cast<LPARAM>(pid));
-        HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
-        if (h) {
-            if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0) TerminateProcess(h, 0);
-            CloseHandle(h);
         }
     }
 

@@ -126,7 +126,7 @@ struct AppState {
     int hover_id = W_NONE;
 
     std::string res_choice = "Auto";
-    bool exclusive_fs = true;
+    bool exclusive_fs = false;
     int vram_override_mb = 0; // 0 = Auto (DXGI)
     double render_scale_override = 0.0; // 0.0 = Profile default
 
@@ -176,7 +176,7 @@ void append_log_ui(const std::string& msg) {
 }
 
 void refresh_process_status() {
-    st.rob_running = winu::is_process_running(L"rob run.exe");
+    st.rob_running = winu::is_process_running(L"rob run.exe") || winu::is_process_running(L"start_protected_game.exe");
     st.steam_running = winu::is_process_running(L"steam.exe");
     st.display_4x3_active = winu::is_display_stretched_4x3();
     if (st.hwnd) InvalidateRect(st.hwnd, nullptr, FALSE);
@@ -636,7 +636,7 @@ void paint_ui(HDC hdc, int cw, int ch) {
     g.DrawString(L"Fullscreen", -1, &f_ui, Gdiplus::RectF(inner_x, d1.Y, 96.0f, d1.Height), &sf_left, &br_muted);
     fill_round_rect(g, d1, 8.0f, gp(st.hover_id == W_DROP_FULLSCREEN ? t.card_alt : t.input_bg));
     stroke_round_rect(g, d1, 8.0f, gp(t.border));
-    g.DrawString(st.exclusive_fs ? L"Exclusive Fullscreen" : L"Borderless Window", -1, &f_ui,
+    g.DrawString(st.exclusive_fs ? L"Exclusive Fullscreen (FSE)" : L"Borderless (Win11 Flip-Model)", -1, &f_ui,
                  Gdiplus::RectF(d1.X + 12.0f, d1.Y, d1.Width - 28.0f, d1.Height), &sf_left, &br_text);
     draw_chevron(g, d1.X + d1.Width - 14.0f, d1.Y + d1.Height / 2.0f, gp(t.text_muted));
 
@@ -723,8 +723,8 @@ void show_popup_menu(HWND hwnd, int widget_id) {
         AppendMenuW(menu, MF_STRING, M_RES_1440S, L"1440x1080 (4:3)");
         AppendMenuW(menu, MF_STRING, M_RES_1280S, L"1280x960 (4:3)");
     } else if (widget_id == W_DROP_FULLSCREEN) {
-        AppendMenuW(menu, MF_STRING, M_FS_EXCL, L"Exclusive Fullscreen");
-        AppendMenuW(menu, MF_STRING, M_FS_BORD, L"Borderless Window");
+        AppendMenuW(menu, MF_STRING, M_FS_BORD, L"Borderless (Win11 Flip-Model)");
+        AppendMenuW(menu, MF_STRING, M_FS_EXCL, L"Exclusive Fullscreen (FSE)");
     } else if (widget_id == W_DROP_VRAM) {
         AppendMenuW(menu, MF_STRING, M_VRAM_AUTO, L"Auto (DXGI Detected)");
         AppendMenuW(menu, MF_STRING, M_VRAM_512, L"512 MB");

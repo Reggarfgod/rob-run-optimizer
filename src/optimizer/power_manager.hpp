@@ -3,8 +3,19 @@
 #include "optimizer/profiles.hpp"
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace robopt {
+
+struct PowerSettingSpec {
+    const char* backup_key;
+    const char* sub_guid;
+    const char* set_guid;
+    DWORD target_ac_val;
+};
+
+const std::vector<PowerSettingSpec>& get_tuned_power_specs();
 
 std::string guid_to_str(const GUID& g);
 bool str_to_guid(const std::string& s, GUID& out);
@@ -15,13 +26,7 @@ bool read_power_ac_index(const GUID& scheme, const GUID& sub, const GUID& settin
 void activate_high_perf_power_plan(const LogFn& log);
 void tune_active_power_ac_subsettings(const LogFn& log);
 void restore_power_settings(const std::string& prev_plan_guid,
-                            bool has_min_proc, DWORD prev_min_proc,
-                            bool has_max_proc, DWORD prev_max_proc,
-                            bool has_pcie_aspm, DWORD prev_pcie_aspm,
-                            bool has_usb_suspend, DWORD prev_usb_suspend,
-                            bool has_min_cores, DWORD prev_min_cores,
-                            bool has_boost_mode, DWORD prev_boost_mode,
-                            bool has_epp, DWORD prev_epp,
+                            const std::vector<std::pair<std::string, DWORD>>& saved_ac_vals,
                             const LogFn& log);
 
 } // namespace robopt

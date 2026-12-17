@@ -24,8 +24,10 @@ void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
         snap.set("Games_SfioPriority", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
         snap.set("Games_BackgroundOnly", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
         snap.set("Games_ClockRate", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", d) ? j::Value::make_int(d) : j::Value::make_null());
+        snap.set("Games_LatencySensitive", winu::reg_read_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Latency Sensitive", ws) ? j::Value::make_string(winu::wide_to_utf8(ws)) : j::Value::make_null());
         snap.set("Win32PrioritySeparation", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("GlobalTimerResolutionRequests", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", d) ? j::Value::make_int(d) : j::Value::make_null());
+        snap.set("DisablePagingExecutive", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kMemMgmtPath, L"DisablePagingExecutive", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("PowerThrottlingOff", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", d) ? j::Value::make_int(d) : j::Value::make_null());
         snap.set("AllowGameDVR", winu::reg_read_dword(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR", d) ? j::Value::make_int(d) : j::Value::make_null());
         winu::write_file_bytes(admin_bak, j::dump(snap, true));
@@ -53,15 +55,25 @@ void apply_admin_tweaks_direct(const fs::path& backup_root, const LogFn& log) {
         winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"SFIO Priority", L"High");
         winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Background Only", L"False");
         winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Clock Rate", 10000);
+        winu::reg_write_string(HKEY_LOCAL_MACHINE, kGamesTaskPath, L"Latency Sensitive", L"True");
     }
     log("[ROB-ADMIN] OK: Optimized MMCSS Games CPU/GPU scheduling priority.");
 
-    // 4. Global All-Games Kernel FPS Boost: Foreground priority (0x26), Win11 sub-ms timers, no CPU power throttling & no GameDVR capture hook
+    // 4. Global All-Games Kernel FPS Boost: Foreground priority (0x26), Win11 sub-ms timers, keep kernel drivers in RAM (>=16GB), no CPU power throttling & no GameDVR capture hook
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPriorityCtrlPath, L"Win32PrioritySeparation", 0x26);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kKernelSessPath, L"GlobalTimerResolutionRequests", 1);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kPowerThrotPath, L"PowerThrottlingOff", 1);
     winu::reg_write_dword(HKEY_LOCAL_MACHINE, kGameDvrPolicyPath, L"AllowGameDVR", 0);
-    log("[ROB-ADMIN] OK: Enabled foreground CPU scheduler (0x26), sub-ms timer precision, disabled CPU power throttling & GameDVR capture.");
+
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof(ms);
+    bool locked_kernel = false;
+    if (GlobalMemoryStatusEx(&ms) && ms.ullTotalPhys >= 15ULL * 1024ULL * 1024ULL * 1024ULL) {
+        winu::reg_write_dword(HKEY_LOCAL_MACHINE, kMemMgmtPath, L"DisablePagingExecutive", 1);
+        locked_kernel = true;
+    }
+    log(std::string("[ROB-ADMIN] OK: Enabled foreground CPU scheduler (0x26), sub-ms timer precision, disabled CPU power throttling & GameDVR capture") +
+        (locked_kernel ? ", locked kernel drivers in RAM (DisablePagingExecutive=1)." : "."));
 }
 
 bool run_elevated_worker(const std::wstring& mode_flag, const fs::path& backup_root, const LogFn& log) {

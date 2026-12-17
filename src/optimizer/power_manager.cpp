@@ -7,18 +7,34 @@ namespace robopt {
 
 namespace {
 
-constexpr const char* kSubProcGuid      = "54533251-82be-4824-96c1-47b60b740d00";
-constexpr const char* kSetMinProcGuid   = "893dee8e-2bef-41e0-89c6-b55d0929964c";
-constexpr const char* kSetMaxProcGuid   = "bc53a6e6-912d-4c8d-b2d1-25b214959c03";
-constexpr const char* kSetMinCoresGuid  = "0cc5b647-c1df-4637-891a-dec35c318583";
-constexpr const char* kSetBoostModeGuid = "be337238-0d82-4146-a960-4f3749d470c7";
-constexpr const char* kSetEppGuid       = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
-constexpr const char* kSubPcieGuid      = "501a4d13-42af-4429-9fd1-a8218c268e20";
-constexpr const char* kSetAspmGuid      = "ee12f906-d277-404b-b6da-e5fa1a576df5";
-constexpr const char* kSubUsbGuid       = "2a737441-1930-4402-8d77-b2bebba308a3";
-constexpr const char* kSetUsbSuspGuid   = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226";
+constexpr const char* kSubProcGuid = "54533251-82be-4824-96c1-47b60b740d00";
+constexpr const char* kSubPcieGuid = "501a4d13-42af-4429-9fd1-a8218c268e20";
+constexpr const char* kSubUsbGuid  = "2a737441-1930-4402-8d77-b2bebba308a3";
 
 } // namespace
+
+const std::vector<PowerSettingSpec>& get_tuned_power_specs() {
+    static const std::vector<PowerSettingSpec> specs = {
+        // Core CPU performance & parking
+        {"PrevAcMinProc",     kSubProcGuid, "893dee8e-2bef-41e0-89c6-b55d0929964c", 100}, // PROCTHROTTLEMIN
+        {"PrevAcMaxProc",     kSubProcGuid, "bc5038f7-23e0-4960-96da-33abaf5935ec", 100}, // PROCTHROTTLEMAX (fixed GUID)
+        {"PrevAcMinCores",    kSubProcGuid, "0cc5b647-c1df-4637-891a-dec35c318583", 100}, // CPMINCORES
+        {"PrevAcMaxCores",    kSubProcGuid, "ea062031-0e34-4ff1-9b6d-eb1059334028", 100}, // CPMAXCORES
+        {"PrevAcBoostMode",   kSubProcGuid, "be337238-0d82-4146-a960-4f3749d470c7", 2},   // PERFBOOSTMODE (Aggressive)
+        {"PrevAcBoostPol",    kSubProcGuid, "45bcc044-d885-43e2-8605-ee0ec6e96b59", 100}, // PERFBOOSTPOL (100%)
+        {"PrevAcEpp",         kSubProcGuid, "36687f9e-e3a5-4dbf-b1dc-15eb381c6863", 0},   // PERFEPP (0 = max perf)
+        {"PrevAcEpp1",        kSubProcGuid, "36687f9e-e3a5-4dbf-b1dc-15eb381c6864", 0},   // PERFEPP1 (class 1 = max perf)
+        {"PrevAcLatUnpark",   kSubProcGuid, "616cdaa5-695e-4545-97ad-97dc2d1bdd88", 100}, // LATENCYHINTUNPARK
+        {"PrevAcLatPerf",     kSubProcGuid, "619b7505-003b-4e82-b7a6-4dd29c300971", 100}, // LATENCYHINTPERF
+        {"PrevAcThrottling",  kSubProcGuid, "3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb", 0},   // THROTTLING (Off)
+        {"PrevAcSchedPol",    kSubProcGuid, "93b8b6dc-0698-4d1c-9ee4-0644e900c85d", 2},   // SCHEDPOLICY (Prefer performant)
+        {"PrevAcShortSched",  kSubProcGuid, "bae08b81-2d5e-4688-ad6a-13243356654b", 2},   // SHORTSCHEDPOLICY (Prefer performant)
+        // PCIe & USB latency
+        {"PrevAcPcieAspm",    kSubPcieGuid, "ee12f906-d277-404b-b6da-e5fa1a576df5", 0},   // ASPM Off
+        {"PrevAcUsbSuspend",  kSubUsbGuid,  "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", 0},   // USB Selective Suspend Off
+    };
+    return specs;
+}
 
 std::string guid_to_str(const GUID& g) {
     wchar_t buf[64]{};
@@ -55,30 +71,18 @@ void tune_active_power_ac_subsettings(const LogFn& log) {
     GUID* pActive = nullptr;
     if (PowerGetActiveScheme(nullptr, &pActive) != ERROR_SUCCESS || !pActive) return;
 
-    GUID sub_proc{}, set_minproc{}, set_maxproc{}, set_mincores{}, set_boost{}, set_epp{};
-    GUID sub_pcie{}, set_aspm{}, sub_usb{}, set_usbsus{};
-    str_to_guid(kSubProcGuid, sub_proc);
-    str_to_guid(kSetMinProcGuid, set_minproc);
-    str_to_guid(kSetMaxProcGuid, set_maxproc);
-    str_to_guid(kSetMinCoresGuid, set_mincores);
-    str_to_guid(kSetBoostModeGuid, set_boost);
-    str_to_guid(kSetEppGuid, set_epp);
-    str_to_guid(kSubPcieGuid, sub_pcie);
-    str_to_guid(kSetAspmGuid, set_aspm);
-    str_to_guid(kSubUsbGuid, sub_usb);
-    str_to_guid(kSetUsbSuspGuid, set_usbsus);
-
     int tuned = 0;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_minproc, 100) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_maxproc, 100) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_mincores, 100) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_boost, 2) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_proc, &set_epp, 0) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_pcie, &set_aspm, 0) == ERROR_SUCCESS) ++tuned;
-    if (PowerWriteACValueIndex(nullptr, pActive, &sub_usb, &set_usbsus, 0) == ERROR_SUCCESS) ++tuned;
+    for (const auto& spec : get_tuned_power_specs()) {
+        GUID sub{}, set{};
+        if (str_to_guid(spec.sub_guid, sub) && str_to_guid(spec.set_guid, set)) {
+            if (PowerWriteACValueIndex(nullptr, pActive, &sub, &set, spec.target_ac_val) == ERROR_SUCCESS) {
+                ++tuned;
+            }
+        }
+    }
     if (tuned > 0) {
         PowerSetActiveScheme(nullptr, pActive);
-        log("[ROB-OPT] OK: Unparked 100% CPU cores, enabled aggressive boost (EPP=0), disabled PCIe ASPM & USB suspend.");
+        log("[ROB-OPT] OK: Unparked 100% CPU cores, enabled aggressive boost (EPP=0, P-core preference), disabled PCIe ASPM & USB suspend.");
     }
     LocalFree(pActive);
 }
@@ -130,13 +134,7 @@ void activate_high_perf_power_plan(const LogFn& log) {
 }
 
 void restore_power_settings(const std::string& prev_plan_guid,
-                            bool has_min_proc, DWORD prev_min_proc,
-                            bool has_max_proc, DWORD prev_max_proc,
-                            bool has_pcie_aspm, DWORD prev_pcie_aspm,
-                            bool has_usb_suspend, DWORD prev_usb_suspend,
-                            bool has_min_cores, DWORD prev_min_cores,
-                            bool has_boost_mode, DWORD prev_boost_mode,
-                            bool has_epp, DWORD prev_epp,
+                            const std::vector<std::pair<std::string, DWORD>>& saved_ac_vals,
                             const LogFn& log) {
     GUID g{};
     if (!str_to_guid(prev_plan_guid, g)) return;
@@ -144,26 +142,17 @@ void restore_power_settings(const std::string& prev_plan_guid,
     PowerSetActiveScheme(nullptr, &g);
     log("[ROB-OPT] OK: Restored power plan (" + prev_plan_guid + ").");
 
-    GUID sub_proc{}, set_minproc{}, set_maxproc{}, set_mincores{}, set_boost{}, set_epp{};
-    GUID sub_pcie{}, set_aspm{}, sub_usb{}, set_usbsus{};
-    str_to_guid(kSubProcGuid, sub_proc);
-    str_to_guid(kSetMinProcGuid, set_minproc);
-    str_to_guid(kSetMaxProcGuid, set_maxproc);
-    str_to_guid(kSetMinCoresGuid, set_mincores);
-    str_to_guid(kSetBoostModeGuid, set_boost);
-    str_to_guid(kSetEppGuid, set_epp);
-    str_to_guid(kSubPcieGuid, sub_pcie);
-    str_to_guid(kSetAspmGuid, set_aspm);
-    str_to_guid(kSubUsbGuid, sub_usb);
-    str_to_guid(kSetUsbSuspGuid, set_usbsus);
-
-    if (has_min_proc)    PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_minproc, prev_min_proc);
-    if (has_max_proc)    PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_maxproc, prev_max_proc);
-    if (has_min_cores)   PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_mincores, prev_min_cores);
-    if (has_boost_mode)  PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_boost, prev_boost_mode);
-    if (has_epp)         PowerWriteACValueIndex(nullptr, &g, &sub_proc, &set_epp, prev_epp);
-    if (has_pcie_aspm)   PowerWriteACValueIndex(nullptr, &g, &sub_pcie, &set_aspm, prev_pcie_aspm);
-    if (has_usb_suspend) PowerWriteACValueIndex(nullptr, &g, &sub_usb, &set_usbsus, prev_usb_suspend);
+    for (const auto& kv : saved_ac_vals) {
+        for (const auto& spec : get_tuned_power_specs()) {
+            if (kv.first == spec.backup_key) {
+                GUID sub{}, set{};
+                if (str_to_guid(spec.sub_guid, sub) && str_to_guid(spec.set_guid, set)) {
+                    PowerWriteACValueIndex(nullptr, &g, &sub, &set, kv.second);
+                }
+                break;
+            }
+        }
+    }
     PowerSetActiveScheme(nullptr, &g);
 }
 

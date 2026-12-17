@@ -19,7 +19,7 @@ struct UserOptions {
     std::string custom_resolution = "Auto";
     bool stretch_4x3 = false;
     bool switch_display_for_4x3 = true;
-    bool exclusive_fullscreen = true;
+    bool exclusive_fullscreen = false;
     int vram_budget_override_mb = 0; // 0 = Auto (DXGI)
     double render_scale_override = 0.0; // 0.0 = Profile default
 };
@@ -38,6 +38,7 @@ inline constexpr const wchar_t* kIfeoBasePath        = L"SOFTWARE\\Microsoft\\Wi
 inline constexpr const wchar_t* kIfeoPerfPath        = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\ROB RUN.exe\\PerfOptions";
 inline constexpr const wchar_t* kPriorityCtrlPath    = L"SYSTEM\\CurrentControlSet\\Control\\PriorityControl";
 inline constexpr const wchar_t* kKernelSessPath      = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel";
+inline constexpr const wchar_t* kMemMgmtPath         = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
 inline constexpr const wchar_t* kGpuSchedPath        = L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
 inline constexpr const wchar_t* kPowerThrotPath      = L"SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling";
 inline constexpr const wchar_t* kMmcssPath           = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile";
